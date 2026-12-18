@@ -1,0 +1,109 @@
+# Publishes Headroom when a tag v<version> is pushed: builds and tests it, puts the zip on a GitHub release
+# and points repo.json on main at it. Dalamud reads repo.json as a custom plugin repository:
+# https://raw.githubusercontent.com/<owner>/<repo>/main/repo.json
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      PROJECT: src/Headroom/Headroom.csproj
+      PACKAGE_DIR: src/Headroom/bin/Release/Headroom
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Check the version
+        run: |
+          version=$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' "$PROJECT" | head -n 1 | tr -d '\r')
+          if [ -z "$version" ]; then echo "No <Version> in $PROJECT."; exit 1; fi
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then echo "The tag $GITHUB_REF_NAME doesn't match <Version> $version."; exit 1; fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then echo "$GITHUB_REF_NAME isn't on main."; exit 1; fi
+          if ! grep -q "^## $version " CHANGELOG.md; then echo "CHANGELOG.md has no section '## $version - <title>'."; exit 1; fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Get Dalamud
+        run: |
+          curl -sSfL https://goatcorp.github.io/dalamud-distrib/latest.zip -o "$RUNNER_TEMP/dalamud.zip"
+          unzip -q -o "$RUNNER_TEMP/dalamud.zip" -d "$RUNNER_TEMP/dalamud"
+          cat "$RUNNER_TEMP/dalamud/version" 2>/dev/null || true
+          echo "DALAMUD_HOME=$RUNNER_TEMP/dalamud" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: dotnet build "$PROJECT" -c Release -warnaserror
+
+      - name: Test
+        run: dotnet test -c Release
+
+      - name: Release notes
+        run: |
+          python - "$VERSION" CHANGELOG.md > "$RUNNER_TEMP/notes.md" <<'EOF'
+          import re, sys
+          version, path = sys.argv[1], sys.argv[2]
+          text = open(path, encoding='utf-8').read()
+          m = re.search(r'^## ' + re.escape(version) + r' [^\n]*\n(.*?)(?=^## |\Z)', text, re.S | re.M)
+          print(m.group(1).strip() if m else 'Headroom ' + version)
+          EOF
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip="$RUNNER_TEMP/Headroom-$VERSION.zip"
+          cp "$PACKAGE_DIR/latest.zip" "$zip"
+          gh release create "$GITHUB_REF_NAME" "$zip" --verify-tag --title "Headroom $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+
+      - name: Update repo.json
+        run: |
+          git fetch -q origin main
+          git checkout -q -B main origin/main
+          python - "$VERSION" "$PACKAGE_DIR/Headroom.json" "$RUNNER_TEMP/notes.md" <<'EOF'
+          import json, os, sys, time
+          version, manifest_path, notes_path = sys.argv[1:4]
+          manifest = json.load(open(manifest_path, encoding='utf-8-sig'))
+          server, repo = os.environ['GITHUB_SERVER_URL'], os.environ['GITHUB_REPOSITORY']
+          link = f'{server}/{repo}/releases/download/v{version}/Headroom-{version}.zip'
+          keys = ('Author', 'Name', 'InternalName', 'AssemblyVersion', 'Punchline', 'Description', 'ApplicableVersion',
+                  'Tags', 'DalamudApiLevel', 'LoadRequiredState', 'LoadSync', 'CanUnloadAsync', 'LoadPriority', 'AcceptsFeedback')
+          entry = {k: manifest[k] for k in keys if k in manifest}
+          entry['RepoUrl'] = f'{server}/{repo}'
+          if os.path.exists('images/icon.png'):
+              entry['IconUrl'] = f'https://raw.githubusercontent.com/{repo}/main/images/icon.png'
+          entry['DownloadLinkInstall'] = entry['DownloadLinkUpdate'] = entry['DownloadLinkTesting'] = link
+          entry['Changelog'] = open(notes_path, encoding='utf-8').read().strip()
+          entry['LastUpdate'] = int(time.time())
+          with open('repo.json', 'w', encoding='utf-8', newline='\n') as f:
+              json.dump([entry], f, indent=2, ensure_ascii=False)
+              f.write('\n')
+          EOF
+          cat repo.json
+          git add repo.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "repo.json: Headroom $VERSION"
+          git push -q origin main

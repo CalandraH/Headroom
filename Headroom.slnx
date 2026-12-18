@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Headroom/Headroom.csproj" />
+  <Project Path="tests/Headroom.Tests/Headroom.Tests.csproj" />
+</Solution>

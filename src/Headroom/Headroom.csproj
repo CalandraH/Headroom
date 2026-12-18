@@ -1,0 +1,32 @@
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <PropertyGroup>
+    <Version>0.4.8</Version>
+    <Author>Calandra</Author>
+    <Name>Headroom</Name>
+    <Punchline>Hides far, heavily modded players while your game struggles.</Punchline>
+    <Description>Watches your frame rate and graphics memory. When either runs short, it hides the players who cost the most and stand furthest away, one at a time, and brings them back once there is room. Your target, party, friends, free company and anyone close by always stay.</Description>
+    <Tags>performance;fps;vram;players;crowd</Tags>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RepoUrl>https://github.com/CalandraH/Headroom</RepoUrl>
+    <!-- The DLL names no repository url, commit hash or Source Link, and no local paths (PathMap). -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <EnableSourceLink>false</EnableSourceLink>
+    <GenerateRepositoryUrlAttribute>false</GenerateRepositoryUrlAttribute>
+    <PublishRepositoryUrl>false</PublishRepositoryUrl>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <DeterministicSourcePaths>false</DeterministicSourcePaths>
+    <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../'))=/src/</PathMap>
+  </PropertyGroup>
+  <ItemGroup>
+    <!--
+      For the graphics memory reading (Game/GpuMemory.cs). Dalamud ships TerraFX but the SDK doesn't reference it.
+      Not copied: an assembly the plugin doesn't carry is loaded from Dalamud's own load context
+      (Dalamud ManagedLoadContext.Load, last step).
+    -->
+    <Reference Include="TerraFX.Interop.Windows">
+      <HintPath>$(DalamudLibPath)TerraFX.Interop.Windows.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

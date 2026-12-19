@@ -7,8 +7,8 @@ Made for crowded places full of modded players: venues, parties, Limsa.
 ## Install
 
 1. In game, open `/xlsettings` > Experimental. Under Custom Plugin Repositories, paste
-   `https://raw.githubusercontent.com/CalandraH/Headroom/main/repo.json`
-   into the empty field, click +, make sure it is enabled, then Save and Close.
+   `https://raw.githubusercontent.com/CalandraH/DalamudPlugins/main/repo.json`
+   into the empty field, click +, make sure it is enabled, then Save and Close. That list has all my plugins.
 2. Open `/xlplugins`, search for Headroom and install it.
 3. `/headroom` opens the window.
 

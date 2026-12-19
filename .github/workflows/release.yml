@@ -1,6 +1,6 @@
 # Publishes Headroom when a tag v<version> is pushed: builds and tests it, puts the zip on a GitHub release
-# and points repo.json on main at it. Dalamud reads repo.json as a custom plugin repository:
-# https://raw.githubusercontent.com/<owner>/<repo>/main/repo.json
+# and points repo.json on main at it. The shared list https://raw.githubusercontent.com/<owner>/DalamudPlugins/main/repo.json
+# collects this repo.json within the hour; users add that one.
 name: Release
 
 on:
@@ -50,7 +50,8 @@ jobs:
       - name: Get Dalamud
         run: |
           curl -sSfL https://goatcorp.github.io/dalamud-distrib/latest.zip -o "$RUNNER_TEMP/dalamud.zip"
-          unzip -q -o "$RUNNER_TEMP/dalamud.zip" -d "$RUNNER_TEMP/dalamud"
+          # Git Bash on the Windows runners has no unzip.
+          python -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$RUNNER_TEMP/dalamud.zip" "$RUNNER_TEMP/dalamud"
           cat "$RUNNER_TEMP/dalamud/version" 2>/dev/null || true
           echo "DALAMUD_HOME=$RUNNER_TEMP/dalamud" >> "$GITHUB_ENV"
 

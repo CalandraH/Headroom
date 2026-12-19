@@ -1,0 +1,30 @@
+[
+  {
+    "Author": "Calandra",
+    "Name": "Headroom",
+    "InternalName": "Headroom",
+    "AssemblyVersion": "0.4.8.0",
+    "Punchline": "Hides far, heavily modded players while your game struggles.",
+    "Description": "Watches your frame rate and graphics memory. When either runs short, it hides the players who cost the most and stand furthest away, one at a time, and brings them back once there is room. Your target, party, friends, free company and anyone close by always stay.",
+    "ApplicableVersion": "any",
+    "Tags": [
+      "performance",
+      "fps",
+      "vram",
+      "players",
+      "crowd"
+    ],
+    "DalamudApiLevel": 15,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "LoadPriority": 0,
+    "AcceptsFeedback": true,
+    "RepoUrl": "https://github.com/CalandraH/Headroom",
+    "DownloadLinkInstall": "https://github.com/CalandraH/Headroom/releases/download/v0.4.8/Headroom-0.4.8.zip",
+    "DownloadLinkUpdate": "https://github.com/CalandraH/Headroom/releases/download/v0.4.8/Headroom-0.4.8.zip",
+    "DownloadLinkTesting": "https://github.com/CalandraH/Headroom/releases/download/v0.4.8/Headroom-0.4.8.zip",
+    "Changelog": "- Click a column title in the list of hidden players to sort by it (name, distance, textures, triangles or reason), again to turn the order around, a third time for the order they were hidden in. Textures and triangles start with the heaviest. Unknown values (\"-\") always stay at the bottom.\n- Chat 2: \"never hide\", \"never hide (DJ)\" and \"may hide again\" are in Chat 2's right-click menu too, under \"Integrations\", with the player's name in the entry (the name you clicked, or else whoever wrote the message).\n- New wording for the status lines and reasons. The level setting is called \"Strength\", with the levels Mild, Medium and Strong; their memory limits (96, 93 and 86 %) come from how fast graphics memory grew in the logs.\n- Timings and thresholds measured from logs of twelve evenings:\n  - At most one hide every 6 s for the frame rate (a hide takes that long to show in it), checked before the next one; every 2 s for graphics memory, which drops at once.\n  - A hide helps when the frame rate rises by 1.7 fps; four in a row that each bring less must bring that together. A memory hide helps when it frees 8 MB.\n  - After giving up, the frame rate or memory doesn't count for 9 minutes, then 18, 36, at most 63.\n  - The first wait before a return is 6 s, growing to at most 96 s when people come and go again.\n- Bringing people back needs a fixed 6 fps above the target now, or 2 fps under your best at a frame rate cap. Frame rate swings measured over many evenings were the same in fps at targets 30 and 45, so a fixed distance fits better than a share.",
+    "LastUpdate": 1797640009
+  }
+]

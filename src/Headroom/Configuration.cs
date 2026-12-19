@@ -97,6 +97,12 @@ public sealed class Configuration : IPluginConfiguration
     /// </summary>
     public bool LogPluginTimes { get; set; }
 
+    /// <summary>
+    /// The window shows the first steps instead of everything else, until they're done. Only a new install starts with
+    /// it (<see cref="NewInstall"/>): a file saved before 0.4.9 has no such entry and counts as set up.
+    /// </summary>
+    public bool ShowFirstSteps { get; set; }
+
     /// <summary>The number of hidden players in the server info bar.</summary>
     public bool InServerInfoBar { get; set; } = true;
 
@@ -107,6 +113,9 @@ public sealed class Configuration : IPluginConfiguration
     public float CarriedBestFps { get; set; }
 
     public string CarriedBestGame { get; set; } = string.Empty;
+
+    /// <summary>The settings of a plugin that has none saved yet.</summary>
+    internal static Configuration NewInstall() => new() { ShowFirstSteps = true };
 
     internal Level CurrentLevel => Core.Level.Resolve(Level, CustomTargetFps, CustomMemoryLimit);
 
@@ -160,14 +169,16 @@ public sealed class Configuration : IPluginConfiguration
 
     internal static int CleanMaxHidden(int v) => Math.Clamp(v, 0, MaxHiddenLimit);
 
-    /// <summary>
-    /// A saved level id, or the default if it's unknown. Before 0.4.8 the mildest level was saved as "gentle"; the
-    /// middle one falls back to the default, which it is now.
-    /// </summary>
+    /// <summary>A saved level id, or the default if it's unknown. Before 0.4.8 the levels were "gentle", "balanced" and "smooth".</summary>
     internal static string CleanLevel(string? id)
     {
-        if (id == "gentle")
-            id = "mild";
+        id = id switch
+        {
+            "gentle" => "mild",
+            "balanced" => "medium",
+            "smooth" => "strong",
+            _ => id,
+        };
         return id != null && (id == Core.Level.CustomId || Core.Level.Presets.Any(l => l.Id == id)) ? id : Core.Level.DefaultId;
     }
 

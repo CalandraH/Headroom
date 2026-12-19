@@ -29,6 +29,14 @@ internal sealed class MainWindow : Window
 
     public override void Draw()
     {
+        if (config.ShowFirstSteps)
+        {
+            // Changes here go to the place's own settings if it has some, so say so; offering them is for later.
+            if (service.PlaceSaved)
+                DrawPlace();
+            DrawFirstSteps();
+            return;
+        }
         DrawPlace();
         var enabled = config.Enabled;
         if (ImGui.Checkbox("Hide far, heavy players when my game struggles", ref enabled))
@@ -71,6 +79,90 @@ internal sealed class MainWindow : Window
             DrawDetails();
         if (ImGui.CollapsingHeader("Options"))
             DrawOptions();
+    }
+
+    /// <summary>The few choices that matter at the start, instead of everything else until "Done".</summary>
+    private void DrawFirstSteps()
+    {
+        ImGui.TextColored(ImGuiColors.ParsedGreen, "First steps");
+        ImGui.TextWrapped("Headroom hides far, heavily modded players while your game struggles, and brings them back when it can. Only you see the difference.");
+
+        ImGui.Spacing();
+        ImGui.TextUnformatted("1. How strongly should it step in?");
+        ImGui.Indent();
+        var current = config.CurrentLevel;
+        var style = ImGui.GetStyle();
+        var textAt = ImGui.GetCursorPosX() + ImGui.GetFrameHeight() + style.ItemInnerSpacing.X
+                     + Level.Presets.Max(l => ImGui.CalcTextSize(l.Label).X) + style.ItemSpacing.X;
+        foreach (var level in Level.Presets)
+        {
+            if (ImGui.RadioButton(level.Label, level.Id == current.Id))
+            {
+                config.Level = level.Id;
+                save();
+            }
+            ImGui.SameLine(textAt);
+            Dim(level.Tooltip);
+        }
+        Dim("Mild is a good start. You can change it any time at the top (Strength).");
+        ImGui.Unindent();
+
+        ImGui.Spacing();
+        ImGui.TextUnformatted("2. Who always stays?");
+        ImGuiComponents.HelpMarker(
+            "Also on: anyone targeting you, anyone playing an instrument and anyone with the materia icon. "
+            + "All of it is under \"Who always stays\" later.");
+        ImGui.Indent();
+        Dim("Always: you, your target, your party and players on a mount.");
+        var changed = Checkbox("Friends", config.KeepFriends, v => config.KeepFriends = v);
+        ImGui.SameLine();
+        changed |= Checkbox("My free company", config.KeepFreeCompany, v => config.KeepFreeCompany = v);
+        ImGui.SameLine();
+        changed |= Checkbox("Alliance", config.KeepAlliance, v => config.KeepAlliance = v);
+        var near = config.NearRadius;
+        ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
+        if (ImGui.SliderFloat("Anyone this close to me", ref near, Configuration.MinNear, Configuration.MaxNear, "%.0f yalms"))
+        {
+            config.NearRadius = near;
+            changed = true;
+        }
+        if (changed)
+            save();
+        ImGui.Unindent();
+
+        ImGui.Spacing();
+        ImGui.TextUnformatted("3. People who must never vanish, like a DJ");
+        ImGuiComponents.HelpMarker(
+            "In Chat 2 the entries are under \"Integrations\". Or target them and type /headroom keep, or /headroom dj for a DJ. "
+            + "The list is under \"Who always stays\" later.");
+        ImGui.Indent();
+        ImGui.TextWrapped("Right-click them in the world, the chat or the party list and choose \"Headroom: never hide\", or \"Headroom: never hide (DJ)\".");
+        ImGui.Unindent();
+
+        ImGui.Spacing();
+        ImGui.TextUnformatted("4. Where you see it");
+        ImGui.Indent();
+        if (Checkbox("Show the count in the server info bar", config.InServerInfoBar, v => config.InServerInfoBar = v))
+            save();
+        ImGuiComponents.HelpMarker("\"Hidden: 3\" at the top right of the screen while players are hidden. Click it to open this window.");
+        ImGui.Unindent();
+
+        ImGui.Spacing();
+        if (ImGui.Button("Done"))
+        {
+            config.ShowFirstSteps = false;
+            save();
+        }
+        ImGui.SameLine();
+        Dim("Everything else is in this window, folded away.");
+    }
+
+    /// <summary>Greyed text that wraps, its later lines starting where the first one did.</summary>
+    private static void Dim(string text)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled]);
+        ImGui.TextWrapped(text);
+        ImGui.PopStyleColor();
     }
 
     private const string PlaceSettingsList =
@@ -688,5 +780,14 @@ internal sealed class MainWindow : Window
             save();
         }
         ImGuiComponents.HelpMarker("Off: only the model goes, like during a Penumbra redraw. Whether the game still shows the name then is still to be tried.\nOn: sets one more flag to hide the name as well. Applies to players hidden from now on.");
+
+        ImGui.Spacing();
+        if (ImGui.SmallButton("Show the first steps again"))
+        {
+            config.ShowFirstSteps = true;
+            save();
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("The short setup from the first start: strength, who always stays, the never-hide list and the server info bar.");
     }
 }

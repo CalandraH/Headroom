@@ -10,7 +10,7 @@ Made for crowded places full of modded players: venues, parties, Limsa.
    `https://raw.githubusercontent.com/CalandraH/DalamudPlugins/main/repo.json`
    into the empty field, click +, make sure it is enabled, then Save and Close. That list has all my plugins.
 2. Open `/xlplugins`, search for Headroom and install it.
-3. `/headroom` opens the window.
+3. `/headroom` opens the window. The first time, it shows four short steps: strength, who always stays, people who must never vanish and the server info bar. Headroom is already on, on Mild.
 
 Penumbra is optional. With it, Headroom knows what each player's mods cost (texture memory and triangles). Without it, everyone costs the same and distance decides.
 
@@ -32,8 +32,8 @@ Once a second, Headroom compares your frame rate and graphics memory with the le
 
 | Level | Keeps the frame rate above | Keeps graphics memory under |
 |---|---|---|
-| Mild | 30 fps | 96 % |
-| Medium (default) | 45 fps | 93 % |
+| Mild (default) | 30 fps | 96 % |
+| Medium | 45 fps | 93 % |
 | Strong | 60 fps | 86 % |
 | Custom | 20 to 240 fps | 50 to 98 % |
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.9 - Mild by default, first steps
+
+- New installs start on Mild: Headroom steps in only under 30 fps or with graphics memory 96 % full. Saved settings stay as they are.
+- First steps: after a new install the window shows four short steps first: strength, who always stays, how to keep someone from ever being hidden, and the server info bar. A chat line says once that Headroom is on and that `/headroom` sets it up. "Options > Show the first steps again" brings them back.
+
 ## 0.4.8 - First public release
 
 - Click a column title in the list of hidden players to sort by it (name, distance, textures, triangles or reason), again to turn the order around, a third time for the order they were hidden in. Textures and triangles start with the heaviest. Unknown values ("-") always stay at the bottom.

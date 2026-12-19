@@ -38,7 +38,8 @@ public sealed class Plugin : IDalamudPlugin
 
     public Plugin()
     {
-        config = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        var saved = PluginInterface.GetPluginConfig() as Configuration;
+        config = saved ?? Configuration.NewInstall();
         config.Clean();
         service = new HeadroomService(config, Save, Framework, ClientState, Objects, Condition, Targets, Party, Log, PluginInterface, GameGui, Data, GameConfig);
         window = new MainWindow(config, Save, service);
@@ -56,6 +57,19 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.OpenMainUi += window.Toggle;
         PluginInterface.UiBuilder.OpenConfigUi += window.Toggle;
         Framework.Update += serverInfo.Update;
+        if (saved == null)
+            Framework.Update += Greet;
+    }
+
+    /// <summary>After a new install, one line in the chat as soon as you're in the game, then the settings are saved, so it comes only once.</summary>
+    private void Greet(IFramework framework)
+    {
+        if (!ClientState.IsLoggedIn || Objects.LocalPlayer == null)
+            return;
+        Framework.Update -= Greet;
+        var how = config.Enabled ? $"is on ({config.CurrentLevel.Label})" : "is off for now";
+        Chat.Print($"Headroom {how}: it hides far, heavily modded players while your game struggles. Type {Command} to set it up.");
+        Save();
     }
 
     private void Save() => PluginInterface.SavePluginConfig(config);
@@ -106,6 +120,7 @@ public sealed class Plugin : IDalamudPlugin
         finally
         {
             Framework.Update -= serverInfo.Update;
+            Framework.Update -= Greet;
             PluginInterface.UiBuilder.Draw -= windows.Draw;
             PluginInterface.UiBuilder.OpenMainUi -= window.Toggle;
             PluginInterface.UiBuilder.OpenConfigUi -= window.Toggle;

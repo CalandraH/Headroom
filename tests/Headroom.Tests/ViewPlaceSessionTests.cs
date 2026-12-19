@@ -200,7 +200,7 @@ public class PlaceRulesTests
     [Fact]
     public void Changes_elsewhere_stay_elsewhere()
     {
-        var c = new Configuration();
+        var c = new Configuration { Level = "medium" };
         PlaceRules.Remember(c, "house:1", "Venue");
         PlaceRules.Arrive(c, "zone:129");
         c.Level = "strong";
@@ -223,7 +223,7 @@ public class PlaceRulesTests
     [Fact]
     public void Survives_a_save_and_load_like_Dalamuds()
     {
-        var c = new Configuration();
+        var c = new Configuration { Level = "medium" };
         PlaceRules.Remember(c, "house:1", "Venue");
         c.Level = "mild";
         PlaceRules.Arrive(c, "zone:129");
@@ -243,6 +243,18 @@ public class PlaceRulesTests
         Assert.True(PlaceRules.Arrive(loaded, "zone:129"));
         Assert.Equal("medium", loaded.Level);
         Assert.Equal("mild", place.Settings.Level);
+    }
+
+    [Fact]
+    public void A_file_from_before_the_first_steps_counts_as_set_up()
+    {
+        var loaded = JsonConvert.DeserializeObject<Configuration>("""{ "Version": 1, "Enabled": true, "Level": "medium" }""")!;
+        loaded.Clean();
+        Assert.False(loaded.ShowFirstSteps);
+        Assert.Equal("medium", loaded.Level);
+
+        var fresh = JsonConvert.DeserializeObject<Configuration>(JsonConvert.SerializeObject(Configuration.NewInstall()))!;
+        Assert.True(fresh.ShowFirstSteps);
     }
 
     [Fact]

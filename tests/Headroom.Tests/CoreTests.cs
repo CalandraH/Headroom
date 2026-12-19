@@ -232,13 +232,25 @@ public class LevelTests
     [Fact]
     public void Unknown_ids_give_the_default() => Assert.Equal(Level.DefaultId, Level.Resolve("turbo", 0, 0).Id);
 
+    [Fact]
+    public void The_default_is_mild()
+    {
+        var level = Level.Resolve(Level.DefaultId, 0, 0);
+        Assert.Equal("mild", level.Id);
+        Assert.Equal(30f, level.TargetFps);
+        Assert.Equal(0.96f, level.MemoryLimit, 3);
+    }
+
     [Theory]
-    [InlineData("gentle", "mild")]      // the mildest level's id before 0.4.8
+    [InlineData("gentle", "mild")]      // the ids before 0.4.8
+    [InlineData("balanced", "medium")]
+    [InlineData("smooth", "strong")]
     [InlineData("mild", "mild")]
+    [InlineData("medium", "medium")]
     [InlineData("strong", "strong")]
     [InlineData("custom", "custom")]
-    [InlineData("whatever", "medium")]
-    [InlineData(null, "medium")]
+    [InlineData("whatever", "mild")]
+    [InlineData(null, "mild")]
     public void Saved_level_ids_are_cleaned(string? saved, string expected) => Assert.Equal(expected, Configuration.CleanLevel(saved));
 
     [Fact]
@@ -281,6 +293,17 @@ public class ConfigurationTests
         Assert.Equal(Level.MaxFps, c.CustomTargetFps);
         Assert.Equal(Level.MinMemory, c.CustomMemoryLimit);
         Assert.Equal(["Cala Ndra@Phoenix"], c.AlwaysShow);
+    }
+
+    [Fact]
+    public void Only_a_new_install_shows_the_first_steps()
+    {
+        // A file from before 0.4.9 has no entry for it, so it loads with the property's default.
+        Assert.False(new Configuration().ShowFirstSteps);
+        var fresh = Configuration.NewInstall();
+        Assert.True(fresh.ShowFirstSteps);
+        Assert.Equal("mild", fresh.Level);
+        Assert.True(fresh.Enabled);
     }
 
     [Fact]

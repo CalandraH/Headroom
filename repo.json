@@ -3,7 +3,7 @@
     "Author": "Calandra",
     "Name": "Headroom",
     "InternalName": "Headroom",
-    "AssemblyVersion": "0.4.10.0",
+    "AssemblyVersion": "0.5.0.0",
     "Punchline": "Hides far, heavily modded players while your game struggles.",
     "Description": "Watches your frame rate and graphics memory. When either runs short, it hides the players who cost the most and stand furthest away, one at a time, and brings them back once there is room. Your target, party, friends, free company and anyone close by always stay.",
     "ApplicableVersion": "any",
@@ -21,10 +21,10 @@
     "LoadPriority": 0,
     "AcceptsFeedback": true,
     "RepoUrl": "https://github.com/CalandraH/Headroom",
-    "DownloadLinkInstall": "https://github.com/CalandraH/Headroom/releases/download/v0.4.10/Headroom-0.4.10.zip",
-    "DownloadLinkUpdate": "https://github.com/CalandraH/Headroom/releases/download/v0.4.10/Headroom-0.4.10.zip",
-    "DownloadLinkTesting": "https://github.com/CalandraH/Headroom/releases/download/v0.4.10/Headroom-0.4.10.zip",
+    "DownloadLinkInstall": "https://github.com/CalandraH/Headroom/releases/download/v0.5.0/Headroom-0.5.0.zip",
+    "DownloadLinkUpdate": "https://github.com/CalandraH/Headroom/releases/download/v0.5.0/Headroom-0.5.0.zip",
+    "DownloadLinkTesting": "https://github.com/CalandraH/Headroom/releases/download/v0.5.0/Headroom-0.5.0.zip",
     "Changelog": "- Old misses expire: once the frame rate has held the target for 6 s, earlier hides that brought little no longer count towards giving up.\n- Low frame rates get more tries: below about 28 fps, 5 to 12 hides are judged together instead of always 4, since a single player makes less of a difference there.\n- After three times as many hides, all of them are judged together, so hiding that does nothing ends even when the frame rate swings a lot.\n- Players who are shown again as you walk past them no longer distort the check: the short dip while they load in isn't taken for a loss, nor its end for a gain.\n- Members of a cross-world party count as your party and are never hidden.\n- Players hidden for graphics memory without freeing any come back once the frame rate has some room. The next time others go first.\n- While graphics memory doesn't count, nobody returns into a full graphics card any more, unless they bring hardly any textures of their own. The window says that it's full instead of \"Headroom to spare\" or \"All fine\".",
-    "LastUpdate": 1797892449
+    "LastUpdate": 1797892619
   }
 ]

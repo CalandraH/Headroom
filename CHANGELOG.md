@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.10 - Fairer checks, cross-world parties
+## 0.5.0 - Fairer checks, cross-world parties
 
 - Old misses expire: once the frame rate has held the target for 6 s, earlier hides that brought little no longer count towards giving up.
 - Low frame rates get more tries: below about 28 fps, 5 to 12 hides are judged together instead of always 4, since a single player makes less of a difference there.

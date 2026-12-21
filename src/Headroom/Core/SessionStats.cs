@@ -139,7 +139,7 @@ internal sealed class SessionStats
     {
         if (Helped + TooLittle + Disturbed == 0)
             return "No hide measured yet.";
-        var line = $"Measured: {Helped} helped, {TooLittle} too little alone, {Disturbed} not counted.";
+        var line = $"Measured: {Helped} helped, {TooLittle} too little alone, {Disturbed} unclear.";
         return MedianGain is { } gain ? line + $" One hide for the frame rate brought {gain:+0.0;-0.0;0.0} fps (median)." : line;
     }
 

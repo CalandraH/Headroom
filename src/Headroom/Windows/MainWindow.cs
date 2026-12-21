@@ -667,9 +667,12 @@ internal sealed class MainWindow : Window
             + "In a big crowd one far player brings less than the frame rate wobbles, so a few hides alone can look like no help. "
             + "When this is clear, it decides whether hiding still helps.");
         if (now < service.FrameRateIgnoredUntil)
-            ImGui.TextWrapped($"Hiding didn't lift the frame rate, so only graphics memory counts until {service.FrameRateIgnoredUntil.ToLocalTime():HH:mm}.");
+            ImGui.TextWrapped($"Hiding didn't lift the frame rate, so nobody else is hidden for it until {service.FrameRateIgnoredUntil.ToLocalTime():HH:mm}.");
         if (now < service.MemoryIgnoredUntil)
-            ImGui.TextWrapped($"Hiding didn't free graphics memory, so only the frame rate counts until {service.MemoryIgnoredUntil.ToLocalTime():HH:mm}.");
+        {
+            var why = service.MemoryStuck ? "Graphics memory stayed high with nobody left to hide" : "Hiding didn't free graphics memory";
+            ImGui.TextWrapped($"{why}, so nobody else is hidden for it until {service.MemoryIgnoredUntil.ToLocalTime():HH:mm}.");
+        }
         ImGui.TextUnformatted($"Wait before bringing people back: {service.CalmWait.TotalSeconds:0} s");
         ImGuiComponents.HelpMarker("Grows when it had to hide someone right after bringing someone back, so it doesn't flip back and forth.");
         if (service.GpuProblem != null)

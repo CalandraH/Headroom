@@ -7,6 +7,7 @@ using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
+using FFXIVClientStructs.FFXIV.Client.UI.Info;
 using Headroom.Core;
 using Lumina.Excel;
 using CsFramework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework;
@@ -205,6 +206,7 @@ internal sealed unsafe class HeadroomService : IDisposable
     public DateTime? ShowingAllUntil => showAllUntil;
     public DateTime FrameRateIgnoredUntil => governor.FrameRateIgnoredUntil;
     public DateTime MemoryIgnoredUntil => governor.MemoryIgnoredUntil;
+    public bool MemoryStuck => governor.MemoryStuck;
     public TimeSpan CalmWait => governor.CalmWait;
     public IReadOnlyList<(DateTime When, string Text)> Recent => recent;
     public IReadOnlySet<string> ShownByYou => shownByYou;
@@ -800,7 +802,7 @@ internal sealed unsafe class HeadroomService : IDisposable
         {
             CheckVerdict.Helped => "helped",
             CheckVerdict.TooLittle => "too little alone",
-            _ => r.Pressure == Pressure.FrameRate ? "frame rate fell for another reason, not counted" : "memory grew for another reason, not counted",
+            _ => r.Pressure == Pressure.FrameRate ? "frame rate fell for another reason" : "memory grew for another reason",
         };
         return r.Pressure == Pressure.FrameRate
             ? $"After hiding {name}: {r.Before:0.0} to {r.After:0.0} fps ({r.After - r.Before:+0.0;-0.0;0.0}), {verdict}"
@@ -931,6 +933,23 @@ internal sealed unsafe class HeadroomService : IDisposable
 
     private readonly record struct Found(IPlayerCharacter Player, string Key, float Distance, bool Hidden, bool Drawn, Groups Groups);
 
+    /// <summary>
+    /// A cross-world party isn't in the party list, and the game doesn't mark its members as party either: outside
+    /// duties they're only in this proxy. Your own group of it, not the other groups of an alliance.
+    /// </summary>
+    private static void AddCrossWorldParty(HashSet<uint> partyIds)
+    {
+        if (!InfoProxyCrossRealm.IsCrossRealmParty())
+            return;
+        var count = Math.Min((int)InfoProxyCrossRealm.GetPartyMemberCount(), 8);
+        for (var i = 0; i < count; i++)
+        {
+            var member = InfoProxyCrossRealm.GetGroupMember((uint)i);
+            if (member != null)
+                partyIds.Add(member->EntityId);
+        }
+    }
+
     /// <summary>The players around you, with why they stay and what their mods cost.</summary>
     private List<Candidate> Scan(IPlayerCharacter me, DateTime now)
     {
@@ -941,6 +960,7 @@ internal sealed unsafe class HeadroomService : IDisposable
                 targetIds.Add(t.EntityId);
         }
         var partyIds = party.Select(m => m.EntityId).ToHashSet();
+        AddCrossWorldParty(partyIds);
         var myTag = me.CompanyTag.TextValue;
 
         var found = new List<Found>();

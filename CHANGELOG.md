@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.10 - Fairer checks, cross-world parties
+
+- Old misses expire: once the frame rate has held the target for 6 s, earlier hides that brought little no longer count towards giving up.
+- Low frame rates get more tries: below about 28 fps, 5 to 12 hides are judged together instead of always 4, since a single player makes less of a difference there.
+- After three times as many hides, all of them are judged together, so hiding that does nothing ends even when the frame rate swings a lot.
+- Players who are shown again as you walk past them no longer distort the check: the short dip while they load in isn't taken for a loss, nor its end for a gain.
+- Members of a cross-world party count as your party and are never hidden.
+- Players hidden for graphics memory without freeing any come back once the frame rate has some room. The next time others go first.
+- While graphics memory doesn't count, nobody returns into a full graphics card any more, unless they bring hardly any textures of their own. The window says that it's full instead of "Headroom to spare" or "All fine".
+
 ## 0.4.9 - Mild by default, first steps
 
 - New installs start on Mild: Headroom steps in only under 30 fps or with graphics memory 96 % full. Saved settings stay as they are.

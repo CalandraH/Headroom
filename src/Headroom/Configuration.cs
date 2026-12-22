@@ -56,6 +56,9 @@ public sealed class Configuration : IPluginConfiguration
 
     internal const int MaxHiddenLimit = 50;
 
+    /// <summary>What matters more while hiding people brings little: seeing them or the frame rate.</summary>
+    public Priority Priority { get; set; } = Priority.Balanced;
+
     /// <summary>Whether players off the screen go first when Headroom picks whom to hide.</summary>
     public OutOfViewMode OutOfView { get; set; } = OutOfViewMode.First;
 
@@ -159,6 +162,7 @@ public sealed class Configuration : IPluginConfiguration
         var custom = Core.Level.Resolve(Core.Level.CustomId, CustomTargetFps, CustomMemoryLimit);
         CustomTargetFps = custom.TargetFps;
         CustomMemoryLimit = custom.MemoryLimit;
+        Priority = CleanPriority(Priority);
         OutOfView = CleanOutOfView(OutOfView);
         ReturnWaitSeconds = Math.Clamp(ReturnWaitSeconds, 0, MaxReturnWait);
     }
@@ -181,6 +185,8 @@ public sealed class Configuration : IPluginConfiguration
         };
         return id != null && (id == Core.Level.CustomId || Core.Level.Presets.Any(l => l.Id == id)) ? id : Core.Level.DefaultId;
     }
+
+    internal static Priority CleanPriority(Priority p) => Enum.IsDefined(p) ? p : Priority.Balanced;
 
     internal static OutOfViewMode CleanOutOfView(OutOfViewMode m) => Enum.IsDefined(m) ? m : OutOfViewMode.First;
 }

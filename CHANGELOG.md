@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0 - Priority: people or frame rate
+
+- New setting "Priority", right below "Strength": what matters more to you when hiding people barely helps. A place with its own settings has its own priority too.
+  - People first gives up sooner, and people come back with less room (4 fps above the target). Some may come and go more often.
+  - Balanced is the new default, also for existing settings.
+  - Frame rate first works like 0.5.0.
+- When hiding brings too little, everyone hidden for the frame rate comes back now. In 0.5.0, whoever seemed to help stayed hidden, but a swinging frame rate alone looks like help in 1 case of 5, so many people were gone for nothing.
+- A frame rate that hovers around the target no longer starts the count over each time: it has to hold the target for 30 s now (6 s before).
+- All hides are judged together sooner: after twice as many instead of three times.
+- The price: where hiding does help, Balanced is usually about 1 fps or less below 0.5.0 in simulations, and 2 to 3.5 fps at very low frame rates or while you walk through a crowd.
+
 ## 0.5.0 - Fairer checks, cross-world parties
 
 - Old misses expire: once the frame rate has held the target for 6 s, earlier hides that brought little no longer count towards giving up.

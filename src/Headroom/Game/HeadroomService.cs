@@ -526,7 +526,7 @@ internal sealed unsafe class HeadroomService : IDisposable
             players, frameRate.Ready ? frameRate.Steady ?? 0f : null, GpuBusy: Sys?.GpuGame >= GpuBusyPercent,
             MemoryCanHide: windowActive, NearRadius: config.NearRadius);
         mark = Stopwatch.GetTimestamp();
-        var outcome = governor.Step(snapshot, config.CurrentLevel, config.MaxHidden, config.View);
+        var outcome = governor.Step(snapshot, config.CurrentLevel, config.MaxHidden, config.View, config.Priority);
         decideMs = MsSince(mark);
         mark = Stopwatch.GetTimestamp();
         foreach (var result in outcome.Results)
@@ -750,7 +750,7 @@ internal sealed unsafe class HeadroomService : IDisposable
             config.AroundFriends ? "friends" : null, config.AroundParty ? "party" : null, config.AroundFreeCompany ? "freeCompany" : null,
             config.AroundAlwaysShow ? "alwaysShow" : null, config.AroundTarget ? "target" : null,
         }.Where(s => s != null));
-        var text = string.Join('|', config.Enabled, level.Id, level.TargetFps, level.MemoryLimit, config.MaxHidden, config.NearRadius,
+        var text = string.Join('|', config.Enabled, level.Id, level.TargetFps, level.MemoryLimit, config.MaxHidden, config.Priority, config.NearRadius,
             config.KeepFriends, config.KeepFreeCompany, config.KeepAlliance, config.HideNames, config.AlwaysShow.Count,
             config.KeepTargetingMe, config.KeepPerformers, config.KeepMateriaIcon, config.AroundRadius, around,
             config.OutOfView, config.ReturnOutOfView, config.ReturnWaitSeconds, config.ActivePlace != null, config.Places.Count,
@@ -765,6 +765,7 @@ internal sealed unsafe class HeadroomService : IDisposable
             targetFps = level.TargetFps,
             memoryLimit = level.MemoryLimit,
             maxHidden = config.MaxHidden,
+            priority = config.Priority.ToString(),
             nearYalms = config.NearRadius,
             keepFriends = config.KeepFriends,
             keepFreeCompany = config.KeepFreeCompany,

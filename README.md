@@ -37,12 +37,18 @@ Once a second, Headroom compares your frame rate and graphics memory with the le
 | Strong | 60 fps | 86 % |
 | Custom | 20 to 240 fps | 50 to 98 % |
 
+**Priority** says what matters more to you when hiding barely helps:
+
+- **People first** gives up soon, and people come back with less room (4 fps above the target). You see more people, but some may come and go more often.
+- **Balanced** (default) hides as long as it clearly helps. If it doesn't, everyone hidden for the frame rate comes back.
+- **Frame rate first** keeps trying longest. After giving up, whoever seemed to help stays hidden, so more people may be gone for little.
+
 The frame rate target is at most 90 % of the best frame rate since the game started, so with a 60 fps cap, Strong aims for 54. The memory limits leave room for what graphics memory can grow by before Headroom reacts: measured with memory already 75 % full, within 20 s it grew by at most 4 % of the budget 9 times in 10, 7 % 19 times in 20 and 14 % 99 times in 100.
 
 - **Hiding** starts when the frame rate is below the target, or graphics memory has been over the limit for at least 15 s. At most one player every 6 s for the frame rate (that is how long a hide takes to show in it) or every 2 s for memory.
 - **Who goes first:** cost times distance. Cost is the triangles of a player's mods when the frame rate is low, and the texture memory only they use when memory is full (a texture two players share frees nothing). Players at the edge of your "close to me" range go last.
 - **Out of view first:** players who have been off screen for 2 s count as more expensive, so people mostly vanish while you aren't looking. "Only they go" never hides anyone in front of you.
-- **Checking itself:** every hide is checked before the next one: it helped if the frame rate rose by 1.7 fps (or memory dropped). If four in a row bring less, even together, Headroom stops hiding for the frame rate for 9 minutes (then 18, 36, at most 63) and brings back the ones that didn't help. Below about 28 fps it takes up to twelve in a row, since one player shows less there. After three times as many hides it judges all of them together, whatever each did alone. It never gives up while the target is reached, and 6 s at the target end such a row. For memory, two hides in a row that free nothing do the same. If the frame rate drops for another reason (you turn the camera into the crowd, people arrive), that isn't held against the hide, and the row starts over.
+- **Checking itself:** every hide is checked before the next one: it helped if the frame rate rose by 1.7 fps (or memory dropped). If four in a row bring less, even together, Headroom stops hiding for the frame rate for 9 minutes (then 18, 36, at most 63) and everyone hidden for it comes back. Below about 28 fps it takes up to twelve in a row, since one player shows less there. After twice as many hides it judges all of them together, whatever each did alone. It never gives up while the target is reached, and 30 s at the target end such a row. For memory, two hides in a row that free nothing do the same. If the frame rate drops for another reason (you turn the camera into the crowd, people arrive), that isn't held against the hide, and the row starts over.
 - **Bringing people back** needs a clear margin: 6 fps above the target (or within 2 fps of your best, at a frame rate cap), both over the last 3 and the last 10 seconds, and enough free graphics memory for their textures. Then one player every 10 s, preferably while they're off screen, so nobody pops in before your eyes. If it has to hide again right after a return, the wait before the next one doubles (from 6 s up to about 1.5 minutes).
 - **Pauses:** everyone is shown during group pose, duties, PvP, cutscenes and for 2 minutes after "Show everyone". After a zone, ward or instance change it waits 15 s until everyone has loaded.
 - **Frame rate in the background** counts as long as the game doesn't limit itself there. Graphics memory only hides players while the game is in front, since Windows gives a game in the background less memory.
@@ -64,7 +70,7 @@ Headroom only hides players the game is drawing anyway. If the game's own "Chara
 
 ## Settings per place
 
-"Own settings for this place" at the top of the window gives the current house or zone its own settings: on or off, level, "Hide at most", "Players out of view" and both distances. They apply on their own when you arrive. Everywhere else your other settings apply. For example: your venue on Mild, Limsa on Strong, home off.
+"Own settings for this place" at the top of the window gives the current house or zone its own settings: on or off, level, priority, "Hide at most", "Players out of view" and both distances. They apply on their own when you arrive. Everywhere else your other settings apply. For example: your venue on Mild, Limsa on Strong, home off.
 
 ## This session
 

@@ -154,7 +154,7 @@ internal enum CheckVerdict
 
     /// <summary>
     /// The frame rate fell (or memory rose) for some other reason meanwhile, so it isn't a miss. All hides together
-    /// (<see cref="Governor.StruggleFactor"/>) still include the fall, or a swinging frame rate would add up to a gain.
+    /// (<see cref="Insistence.AllFactor"/>) still include the fall, or a swinging frame rate would add up to a gain.
     /// </summary>
     Disturbed,
 }
@@ -297,8 +297,8 @@ internal sealed class Governor
     /// The frame rate that counts as room. On a PC whose best is under 20 fps, 2 fps under it would be under the
     /// target, so the cap bar is at least halfway from the target to the best.
     /// </summary>
-    public static float RoomBar(float target, float best) =>
-        best > 0f ? Math.Min(target + RoomMargin, Math.Max(best - CapMargin, (target + best) / 2f)) : target + RoomMargin;
+    public static float RoomBar(float target, float best, float margin = RoomMargin) =>
+        best > 0f ? Math.Min(target + margin, Math.Max(best - CapMargin, (target + best) / 2f)) : target + margin;
 
     /// <summary>
     /// Memory must be this far under the limit (a share of the budget) before anyone comes back. In the logs memory
@@ -335,7 +335,7 @@ internal sealed class Governor
     /// what the frame rate did during their checks must add up to what one hide must bring. One far player
     /// may bring only half a frame, but four of them bring two. (Noise over those 24 s reaches it about 1 case in 4,
     /// but a wrong "helps" costs only the next few hides, a wrong "give up" the frame rate for minutes.)
-    /// The run ends without a verdict once the frame rate held the target for <see cref="HideGapFrameRate"/>: until
+    /// The run ends without a verdict once the frame rate held the target for <see cref="Insistence.HeldFor"/>: until
     /// 0.4.9 it had no end, and on 2026-12-20 six of eight pauses judged hides spread over 33 to 312 s, most of that
     /// time at the target, by the frame rate before the first of them.
     /// </summary>
@@ -347,13 +347,6 @@ internal sealed class Governor
     /// against 12 to 24 % for <see cref="HelpGain"/>, which spoils only the one check.
     /// </summary>
     public const float SceneChange = 3 * HelpGain;
-
-    /// <summary>
-    /// After this many times <see cref="MissLimit"/> hides below the target, all of them are judged together, whatever
-    /// each did alone. A run of misses alone isn't enough: at 20 fps the frame rate stays within 1.7 fps over 6 s in
-    /// only 6 cases of 10, so eight misses in a row are rare even when hiding does nothing.
-    /// </summary>
-    public const int StruggleFactor = 3;
 
     /// <summary>
     /// Misses in a row before hides are judged together (and maybe given up): with 52 % of hides that help, four
@@ -370,7 +363,7 @@ internal sealed class Governor
 
     /// <summary>
     /// However low the frame rate, a run of at most this many misses (72 s of them) waits to be judged together; all hides
-    /// since it got low, <see cref="StruggleFactor"/> times that.
+    /// since it got low, <see cref="Insistence.AllFactor"/> times that.
     /// </summary>
     public const int MissLimitCap = 12;
 
@@ -383,12 +376,13 @@ internal sealed class Governor
     /// longer a frame takes, the less the same milliseconds show in fps: four players at 0.5 ms lift 30 fps by 1.9 but
     /// 20 fps by 0.8, so with four at any frame rate, hiding could never prove itself where it is needed most.
     /// </summary>
-    public static int MissLimit(float fps)
+    /// <param name="cap">But at most this many (<see cref="Insistence.MissCap"/>).</param>
+    public static int MissLimit(float fps, int cap = MissLimitCap)
     {
         if (!(fps > 0f))
             return FrameRateMissLimit;
         var savedMs = 1000.0 / fps - 1000.0 / (fps + HelpGain);
-        return (int)Math.Clamp(Math.Ceiling(savedMs / UsualCostMs), FrameRateMissLimit, MissLimitCap);
+        return (int)Math.Clamp(Math.Ceiling(savedMs / UsualCostMs), FrameRateMissLimit, cap);
     }
 
     /// <summary>
@@ -400,14 +394,6 @@ internal sealed class Governor
 
     /// <summary>The longest pause: half of all crowds in the logs still had the same size (within a quarter) after 63 minutes.</summary>
     public const int PauseCapMinutes = 63;
-
-    /// <summary>
-    /// At most this many judgements in a row carry on by what a player costs here (<see cref="FrameCost"/>) alone,
-    /// without a real rise in between (a hide that helped, or several that did together). The cost is learned over
-    /// hours and barely moves when the slowdown has another cause; after that it gives up as before, and those hidden
-    /// on the cost alone come back too.
-    /// </summary>
-    public const int MaxCarryOn = 2;
 
     /// <summary>A frame-rate hide waiting for its check: the frame rate when it happened.</summary>
     private sealed record FrameRateCheck(uint Id, DateTime Due, float Before, float Settled);
@@ -484,6 +470,14 @@ internal sealed class Governor
     /// </summary>
     private readonly Run struggle = new();
 
+    /// <summary>
+    /// Those still hidden for the frame rate, whether that seemed to help or not: after giving up they all come back
+    /// (<see cref="Insistence.BringAllBack"/>).
+    /// </summary>
+    private readonly HashSet<uint> hiddenForFrameRate = [];
+
+    private Insistence insistence = Insistence.Of(Priority.Balanced);
+
     private readonly List<CheckResult> stepResults = [];
     private readonly List<string> stepNotes = [];
 
@@ -511,14 +505,14 @@ internal sealed class Governor
     private int memoryBackoff;
     private readonly FrameCost cost = new();
 
-    /// <summary>Judgements carried on by the cost alone since the last real rise (<see cref="MaxCarryOn"/>).</summary>
+    /// <summary>Judgements carried on by the cost alone since the last real rise (<see cref="Insistence.CarryOn"/>).</summary>
     private int carriedOn;
 
     /// <summary>Those hidden in them: if it gives up after all, they come back with the rest.</summary>
     private readonly List<uint> carried = [];
 
     /// <summary>
-    /// The same after <see cref="StruggleFactor"/>, which carries on only once: of so many hides, one nearly always seems
+    /// The same after <see cref="Insistence.AllFactor"/>, which carries on only once: of so many hides, one nearly always seems
     /// to help by chance, so a single one doesn't clear this. Only hides that helped together do, or the target held.
     /// </summary>
     private readonly List<uint> carriedAll = [];
@@ -559,6 +553,7 @@ internal sealed class Governor
         memoryChecks.Clear();
         didNotHelp.Clear();
         freedNothing.Clear();
+        hiddenForFrameRate.Clear();
         misses.Clear();
         struggle.Clear();
         carriedOn = 0;
@@ -592,9 +587,11 @@ internal sealed class Governor
 
     /// <param name="maxHidden">Hide at most this many players; 0 for no limit.</param>
     /// <param name="view">How players off the screen count; null: like everyone else.</param>
-    public Outcome Step(Snapshot s, Level level, int maxHidden = 0, ViewRules? view = null)
+    /// <param name="priority">What matters more while hiding brings little.</param>
+    public Outcome Step(Snapshot s, Level level, int maxHidden = 0, ViewRules? view = null, Priority priority = Priority.Balanced)
     {
         view ??= ViewRules.Off;
+        insistence = Insistence.Of(priority);
         var now = s.Now;
         var steps = new List<Step>();
         stepResults.Clear();
@@ -611,6 +608,7 @@ internal sealed class Governor
         var ours = s.Players.Where(p => p.Hidden && p.Keep == Keep.None).ToList();
         didNotHelp.IntersectWith(ours.Select(p => p.Id));
         freedNothing.IntersectWith(didNotHelp);
+        hiddenForFrameRate.IntersectWith(ours.Select(p => p.Id));
 
         // What a drawn player costs here: not while someone loads in (that dip is the loading), nor at the best frame
         // rate (there the frame rate cap is the limit).
@@ -730,9 +728,14 @@ internal sealed class Governor
             }
             steps.Add(new Step(true, victim.Id, pressure == Pressure.Memory ? "graphics memory" : "frame rate"));
             if (pressure == Pressure.Memory)
+            {
                 memoryChecks.Add(new MemoryCheck(victim.Id, now + MemoryCheckDelay, s.MemoryUsage ?? 0));
+            }
             else
+            {
                 frameRateChecks.Add(new FrameRateCheck(victim.Id, now + FrameRateCheckDelay, s.Fps ?? 0f, Settled(s)));
+                hiddenForFrameRate.Add(victim.Id);
+            }
             nextHide = now + (memoryHigh && !frameRateHides ? HideGapMemory : HideGapFrameRate);
             return Done(steps, status);
         }
@@ -742,7 +745,7 @@ internal sealed class Governor
 
         stuckSince = null;
         var frameRateIgnored = now < FrameRateIgnoredUntil;
-        var roomBar = RoomBar(Target, s.BestFps);
+        var roomBar = RoomBar(Target, s.BestFps, insistence.RoomMargin);
         // The calm wait runs while the last 10 seconds are above the bar, so a dip of a second or two doesn't start it
         // over (in Limsa on 2026-12-09 such dips kept 14 people hidden for minutes at 55 to 60 fps). A return needs
         // the last 3 seconds above the bar too: a glance at the sea isn't room.
@@ -767,7 +770,7 @@ internal sealed class Governor
             if (back != null)
             {
                 // These come back at once, on screen or not: hiding them cost you players for nothing.
-                steps.Add(new Step(false, back.Id, "hiding them gained nothing"));
+                steps.Add(new Step(false, back.Id, "hiding gained too little"));
                 didNotHelp.Remove(back.Id);
                 viewWaitSince = null;
                 nextShow = now + ShowGap;
@@ -1011,7 +1014,7 @@ internal sealed class Governor
             targetHeldSince ??= s.Now;
         else
             targetHeldSince = null;
-        if (targetHeldSince is { } since && s.Now - since >= HideGapFrameRate)
+        if (targetHeldSince is { } since && s.Now - since >= insistence.HeldFor)
         {
             misses.Clear();
             struggle.Clear();
@@ -1064,9 +1067,9 @@ internal sealed class Governor
             // At the target there's nothing to give up on: if it holds, the run is over, else the next check judges it.
             if (fps >= Target)
                 continue;
-            if (misses.Count >= MissLimit(misses.Before))
+            if (misses.Count >= MissLimit(misses.Before, insistence.MissCap))
                 JudgeTogether(now, misses, memoryRoom);
-            else if (struggle.Count >= StruggleFactor * MissLimit(struggle.Before))
+            else if (struggle.Count >= insistence.AllFactor * MissLimit(struggle.Before, insistence.MissCap))
                 JudgeTogether(now, struggle, memoryRoom);
         }
     }
@@ -1085,7 +1088,7 @@ internal sealed class Governor
             return;
         if (misses.Count >= FrameRateMissLimit)
             JudgeTogether(s.Now, misses, memoryRoom);
-        else if (struggle.Count >= (soonMore ? MissLimit(struggle.Before) : FrameRateMissLimit))
+        else if (struggle.Count >= (soonMore ? MissLimit(struggle.Before, insistence.MissCap) : FrameRateMissLimit))
             JudgeTogether(s.Now, struggle, memoryRoom);
     }
 
@@ -1093,9 +1096,9 @@ internal sealed class Governor
     /// The frame rate these hides must bring together: <see cref="HelpGain"/>, or if they are fewer than it takes at
     /// this frame rate (<see cref="JudgeWithoutMore"/>), their share of the milliseconds that means.
     /// </summary>
-    public static float TogetherBar(float baseline, int hides)
+    public static float TogetherBar(float baseline, int hides, int cap = MissLimitCap)
     {
-        var limit = MissLimit(baseline);
+        var limit = MissLimit(baseline, cap);
         if (hides >= limit || !(baseline > 0f))
             return HelpGain;
         var frame = 1000.0 / baseline;
@@ -1104,8 +1107,8 @@ internal sealed class Governor
     }
 
     /// <summary>
-    /// Did these hides bring enough together? If not, the frame rate is given up on, and those that didn't help on
-    /// their own come back.
+    /// Did these hides bring enough together? If not, the frame rate is given up on, and everyone hidden for it comes
+    /// back (or only those that didn't help on their own, see <see cref="Insistence.BringAllBack"/>).
     /// </summary>
     private void JudgeTogether(DateTime now, Run run, bool memoryRoom)
     {
@@ -1116,7 +1119,8 @@ internal sealed class Governor
         var measured = $"{hides} hides together: {before:0.0} to {run.After:0.0} fps";
         // Those back already took their gain with them: the rest must bring only their share, but at least half the
         // bar, since noise alone reaches less too often.
-        var bar = TogetherBar(before, Math.Min(hides, Math.Max(run.Hidden, (MissLimit(before) + 1) / 2)));
+        var limit = MissLimit(before, insistence.MissCap);
+        var bar = TogetherBar(before, Math.Min(hides, Math.Max(run.Hidden, (limit + 1) / 2)), insistence.MissCap);
         misses.Clear();
         struggle.Clear();
         if (gain >= bar)
@@ -1129,9 +1133,9 @@ internal sealed class Governor
         // Over a few seconds the frame rate wobbles more than a few players cost; what a player costs here
         // over the whole stay can still show that hiding them helps. That cost has no noise to rise above, so
         // the hides judged together must bring the same bar: at a party on 2026-12-11, four players at 0.5 ms
-        // each lift 30 fps by 1.9. Only a few times in a row without a real rise, though (MaxCarryOn).
-        var all = hides >= StruggleFactor * MissLimit(before);
-        if (carriedOn < MaxCarryOn && !(all && carriedAll.Count > 0) && cost.AfterHiding(before, hides) is { } expected
+        // each lift 30 fps by 1.9. Only a few times in a row without a real rise, though (Insistence.CarryOn).
+        var all = hides >= insistence.AllFactor * limit;
+        if (carriedOn < insistence.CarryOn && !(all && carriedAll.Count > 0) && cost.AfterHiding(before, hides) is { } expected
             && expected - before >= bar && cost.PerPlayerMs is { } perPlayer)
         {
             carriedOn++;
@@ -1144,14 +1148,18 @@ internal sealed class Governor
         didNotHelp.UnionWith(useless);
         didNotHelp.UnionWith(carried);
         didNotHelp.UnionWith(carriedAll);
+        if (insistence.BringAllBack)
+            didNotHelp.UnionWith(hiddenForFrameRate);
         var earlier = carried.Count + carriedAll.Count;
-        var withCarried = earlier > 0 ? $", with the {earlier} hidden before on what a player costs here" : string.Empty;
+        var withCarried = earlier > 0 && !insistence.BringAllBack ? $", with the {earlier} hidden before on what a player costs here" : string.Empty;
         carried.Clear();
         carriedAll.Clear();
         carriedOn = 0;
-        var who = useless.Count < hides ? "those that didn't help on their own" : "they";
+        var who = insistence.BringAllBack ? "everyone hidden for it comes back"
+            : useless.Count < hides ? "those that didn't help on their own come back"
+            : "they come back";
         var once = memoryRoom ? string.Empty : " once graphics memory has room";
-        stepNotes.Add($"{measured}. That isn't enough, so the frame rate doesn't count for {pause.TotalMinutes:0} minutes and {who} come back{once}{withCarried}.");
+        stepNotes.Add($"{measured}. That isn't enough, so the frame rate doesn't count for {pause.TotalMinutes:0} minutes and {who}{once}{withCarried}.");
     }
 
     /// <summary>Memory hides whose check is due: did graphics memory drop?</summary>

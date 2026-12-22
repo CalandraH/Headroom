@@ -319,6 +319,7 @@ public class ConfigurationTests
         Assert.True(c.AroundFriends && c.AroundParty);
         Assert.False(c.AroundFreeCompany || c.AroundAlwaysShow || c.AroundTarget);
         Assert.False(c.ServerInfoAlways || c.ServerInfoLeftClickToggles);
+        Assert.Equal(Priority.Balanced, c.Priority);
         Assert.Equal(OutOfViewMode.First, c.OutOfView);
         Assert.True(c.ReturnOutOfView);
         Assert.Equal(20, c.ReturnWaitSeconds);

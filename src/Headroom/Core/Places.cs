@@ -9,6 +9,7 @@ public sealed class PlaceSettings
     public float CustomTargetFps { get; set; } = 45f;
     public float CustomMemoryLimit { get; set; } = 0.93f;
     public int MaxHidden { get; set; }
+    public Priority Priority { get; set; } = Priority.Balanced;
     public float NearRadius { get; set; } = 10f;
     public float AroundRadius { get; set; }
     public OutOfViewMode OutOfView { get; set; } = OutOfViewMode.First;
@@ -21,6 +22,7 @@ public sealed class PlaceSettings
         CustomTargetFps = custom.TargetFps;
         CustomMemoryLimit = custom.MemoryLimit;
         MaxHidden = Configuration.CleanMaxHidden(MaxHidden);
+        Priority = Configuration.CleanPriority(Priority);
         NearRadius = Configuration.CleanNear(NearRadius);
         AroundRadius = Configuration.CleanAround(AroundRadius);
         OutOfView = Configuration.CleanOutOfView(OutOfView);
@@ -55,6 +57,7 @@ internal static class PlaceRules
         CustomTargetFps = c.CustomTargetFps,
         CustomMemoryLimit = c.CustomMemoryLimit,
         MaxHidden = c.MaxHidden,
+        Priority = c.Priority,
         NearRadius = c.NearRadius,
         AroundRadius = c.AroundRadius,
         OutOfView = c.OutOfView,
@@ -67,6 +70,7 @@ internal static class PlaceRules
         c.CustomTargetFps = s.CustomTargetFps;
         c.CustomMemoryLimit = s.CustomMemoryLimit;
         c.MaxHidden = s.MaxHidden;
+        c.Priority = s.Priority;
         c.NearRadius = s.NearRadius;
         c.AroundRadius = s.AroundRadius;
         c.OutOfView = s.OutOfView;

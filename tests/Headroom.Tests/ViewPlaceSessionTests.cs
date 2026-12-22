@@ -345,7 +345,7 @@ public class PlaceRulesTests
         {
             Places =
             [
-                new Place { Key = "house:1", Name = "", Settings = new PlaceSettings { NearRadius = 999f, Level = "turbo", MaxHidden = -4 } },
+                new Place { Key = "house:1", Name = "", Settings = new PlaceSettings { NearRadius = 999f, Level = "turbo", MaxHidden = -4, Priority = (Priority)9 } },
                 new Place { Key = "house:1", Name = "Twice", Settings = new PlaceSettings() },
                 new Place { Key = " ", Name = "No key", Settings = new PlaceSettings() },
                 new Place { Key = "zone:129", Name = "No settings", Settings = null! },
@@ -357,6 +357,25 @@ public class PlaceRulesTests
         Assert.Equal(Configuration.MaxNear, place.Settings.NearRadius);
         Assert.Equal(Level.DefaultId, place.Settings.Level);
         Assert.Equal(0, place.Settings.MaxHidden);
+        Assert.Equal(Priority.Balanced, place.Settings.Priority);
+    }
+
+    [Fact]
+    public void The_priority_is_a_places_own_and_older_files_get_balanced()
+    {
+        var c = JsonConvert.DeserializeObject<Configuration>("""{ "Places": [ { "Key": "house:1", "Name": "Venue", "Settings": { "Level": "medium" } } ] }""")!;
+        c.Clean();
+        Assert.Equal(Priority.Balanced, c.Priority);
+        Assert.Equal(Priority.Balanced, Assert.Single(c.Places).Settings.Priority);
+        PlaceRules.Arrive(c, "house:1");
+        c.Priority = Priority.People;
+        PlaceRules.Arrive(c, "zone:129");
+        Assert.Equal(Priority.Balanced, c.Priority);
+        PlaceRules.Arrive(c, "house:1");
+        Assert.Equal(Priority.People, c.Priority);
+        c.Priority = (Priority)(-1);
+        c.Clean();
+        Assert.Equal(Priority.Balanced, c.Priority);
     }
 }
 

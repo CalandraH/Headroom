@@ -297,6 +297,19 @@ internal sealed class MainWindow : Window
         ImGuiComponents.HelpMarker(string.Join("\n", Level.Presets.Select(l => $"{l.Label}: {l.Tooltip}"))
                                    + "\nCustom: your own numbers.\nThe frame rate it defends is never more than 90% of the best your PC managed since the plugin started (with a 60 fps cap: at most 54).");
 
+        var priority = (int)config.Priority;
+        ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
+        if (ImGui.Combo("Priority", ref priority, "People first\0Balanced\0Frame rate first\0"))
+        {
+            config.Priority = Configuration.CleanPriority((Priority)priority);
+            save();
+        }
+        ImGuiComponents.HelpMarker(
+            "What matters more to you when hiding people barely helps.\n"
+            + "People first: gives up soon, and people come back with less room above the target. You see more people, but some may come and go more often.\n"
+            + "Balanced: hides as long as it clearly helps. If it doesn't, everyone hidden for the frame rate comes back.\n"
+            + "Frame rate first: keeps trying longest. After giving up, whoever seemed to help stays hidden, so more people may be gone for little.");
+
         var max = config.MaxHidden;
         ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
         if (ImGui.SliderInt("Hide at most", ref max, 0, Configuration.MaxHiddenLimit, max == 0 ? "no limit" : "%d players"))

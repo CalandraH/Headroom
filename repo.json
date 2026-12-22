@@ -3,7 +3,7 @@
     "Author": "Calandra",
     "Name": "Headroom",
     "InternalName": "Headroom",
-    "AssemblyVersion": "0.5.0.0",
+    "AssemblyVersion": "0.6.0.0",
     "Punchline": "Hides far, heavily modded players while your game struggles.",
     "Description": "Watches your frame rate and graphics memory. When either runs short, it hides the players who cost the most and stand furthest away, one at a time, and brings them back once there is room. Your target, party, friends, free company and anyone close by always stay.",
     "ApplicableVersion": "any",
@@ -21,10 +21,10 @@
     "LoadPriority": 0,
     "AcceptsFeedback": true,
     "RepoUrl": "https://github.com/CalandraH/Headroom",
-    "DownloadLinkInstall": "https://github.com/CalandraH/Headroom/releases/download/v0.5.0/Headroom-0.5.0.zip",
-    "DownloadLinkUpdate": "https://github.com/CalandraH/Headroom/releases/download/v0.5.0/Headroom-0.5.0.zip",
-    "DownloadLinkTesting": "https://github.com/CalandraH/Headroom/releases/download/v0.5.0/Headroom-0.5.0.zip",
-    "Changelog": "- Old misses expire: once the frame rate has held the target for 6 s, earlier hides that brought little no longer count towards giving up.\n- Low frame rates get more tries: below about 28 fps, 5 to 12 hides are judged together instead of always 4, since a single player makes less of a difference there.\n- After three times as many hides, all of them are judged together, so hiding that does nothing ends even when the frame rate swings a lot.\n- Players who are shown again as you walk past them no longer distort the check: the short dip while they load in isn't taken for a loss, nor its end for a gain.\n- Members of a cross-world party count as your party and are never hidden.\n- Players hidden for graphics memory without freeing any come back once the frame rate has some room. The next time others go first.\n- While graphics memory doesn't count, nobody returns into a full graphics card any more, unless they bring hardly any textures of their own. The window says that it's full instead of \"Headroom to spare\" or \"All fine\".",
-    "LastUpdate": 1797892619
+    "DownloadLinkInstall": "https://github.com/CalandraH/Headroom/releases/download/v0.6.0/Headroom-0.6.0.zip",
+    "DownloadLinkUpdate": "https://github.com/CalandraH/Headroom/releases/download/v0.6.0/Headroom-0.6.0.zip",
+    "DownloadLinkTesting": "https://github.com/CalandraH/Headroom/releases/download/v0.6.0/Headroom-0.6.0.zip",
+    "Changelog": "- New setting \"Priority\", right below \"Strength\": what matters more to you when hiding people barely helps. A place with its own settings has its own priority too.\n  - People first gives up sooner, and people come back with less room (4 fps above the target). Some may come and go more often.\n  - Balanced is the new default, also for existing settings.\n  - Frame rate first works like 0.5.0.\n- When hiding brings too little, everyone hidden for the frame rate comes back now. In 0.5.0, whoever seemed to help stayed hidden, but a swinging frame rate alone looks like help in 1 case of 5, so many people were gone for nothing.\n- A frame rate that hovers around the target no longer starts the count over each time: it has to hold the target for 30 s now (6 s before).\n- All hides are judged together sooner: after twice as many instead of three times.\n- The price: where hiding does help, Balanced is usually about 1 fps or less below 0.5.0 in simulations, and 2 to 3.5 fps at very low frame rates or while you walk through a crowd.",
+    "LastUpdate": 1797917286
   }
 ]

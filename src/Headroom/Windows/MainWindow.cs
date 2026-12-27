@@ -307,7 +307,7 @@ internal sealed class MainWindow : Window
         ImGuiComponents.HelpMarker(
             "What matters more to you when hiding people barely helps.\n"
             + "People first: gives up soon, and people come back with less room above the target. You see more people, but some may come and go more often.\n"
-            + "Balanced: hides as long as it clearly helps. If it doesn't, everyone hidden for the frame rate comes back.\n"
+            + "Balanced: hides as long as it clearly helps. If it doesn't, people come back, except those who clearly cost frame rate together.\n"
             + "Frame rate first: keeps trying longest. After giving up, whoever seemed to help stays hidden, so more people may be gone for little.");
 
         var max = config.MaxHidden;
@@ -678,9 +678,9 @@ internal sealed class MainWindow : Window
         ImGuiComponents.HelpMarker(
             "Learned over your stay in this place: the time a frame takes against how many players are drawn.\n"
             + "In a big crowd one far player brings less than the frame rate wobbles, so a few hides alone can look like no help. "
-            + "When this is clear, it decides whether hiding still helps.");
+            + "When this is clear, it decides whether hiding still helps, and who stays hidden when it stops.");
         if (now < service.FrameRateIgnoredUntil)
-            ImGui.TextWrapped($"Hiding didn't lift the frame rate, so nobody else is hidden for it until {service.FrameRateIgnoredUntil.ToLocalTime():HH:mm}.");
+            ImGui.TextWrapped($"Hiding more people didn't lift the frame rate, so nobody else is hidden for it until {service.FrameRateIgnoredUntil.ToLocalTime():HH:mm}.");
         if (now < service.MemoryIgnoredUntil)
         {
             var why = service.MemoryStuck ? "Graphics memory stayed high with nobody left to hide" : "Hiding didn't free graphics memory";

@@ -76,6 +76,18 @@ public class FrameCostTests
     }
 
     [Fact]
+    public void After_showing_follows_the_line_and_never_claims_more_than_twice_the_frame()
+    {
+        var c = Learned(FrameCost.MinSeconds);
+        // 30 fps is 33.3 ms; 20 players cost 10 ms: 43.3 ms, 23.1 fps.
+        Assert.Equal(23.1f, c.AfterShowing(30f, 20)!.Value, 1);
+        Assert.Equal(30f, c.AfterShowing(30f, 0)!.Value, 3);
+        Assert.Equal(15f, c.AfterShowing(30f, 100)!.Value, 1);
+        Assert.Null(new FrameCost().AfterShowing(30f, 3));
+        Assert.Null(c.AfterShowing(0f, 3));
+    }
+
+    [Fact]
     public void Clear_forgets_the_line()
     {
         var c = Learned(FrameCost.MinSeconds);

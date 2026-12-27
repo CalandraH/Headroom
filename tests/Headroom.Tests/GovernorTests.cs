@@ -424,6 +424,9 @@ public class GovernorTests
         /// <summary>The best frame rate seen here, which caps the target.</summary>
         public float Best = 80f;
 
+        /// <summary>The frame rate over the last 10 seconds, if it isn't simply the one of this second.</summary>
+        public float? Steady;
+
         /// <summary>What else is different about someone.</summary>
         public Func<Candidate, Candidate> Shape = p => p;
 
@@ -448,7 +451,7 @@ public class GovernorTests
                     ? p with { Hidden = true, Drawn = false, LastShown = lastShown.GetValueOrDefault(p.Id, DateTime.MinValue) }
                     : p with { LastShown = lastShown.GetValueOrDefault(p.Id, DateTime.MinValue) })
                 .Select(Shape).ToArray();
-            var outcome = Governor.Step(new Snapshot(Now, fps, Best, usage, 8 * Gb, seen, MemoryCanHide: InFront, NearRadius: NearRadius), Medium, MaxHidden, View, Priority);
+            var outcome = Governor.Step(new Snapshot(Now, fps, Best, usage, 8 * Gb, seen, SteadyFps: Steady, MemoryCanHide: InFront, NearRadius: NearRadius), Medium, MaxHidden, View, Priority);
             foreach (var s in outcome.Steps)
             {
                 Log.Add((Now, s));
@@ -1748,7 +1751,9 @@ public class GovernorTests
         Assert.StartsWith("12 hides together", notes[0]);
         Assert.True(CarriesOn(notes[0]));
         Assert.StartsWith("12 hides together", notes[1]);
-        Assert.EndsWith("and those that didn't help on their own come back, with the 6 hidden before on what a player costs here.", notes[1]);
+        // Those that seemed to help stay with this priority anyway; the cost says what they are worth.
+        Assert.EndsWith("and those that didn't help on their own come back, with the 6 hidden before on what a player costs here. "
+                        + "The other 12 stay hidden: without them it would be about 25 fps.", notes[1]);
         Assert.Equal(12, g.DidNotHelp.Count + steps.Count(s => !s.Hide));
     }
 
@@ -1791,6 +1796,268 @@ public class GovernorTests
         Assert.True(returns.Count >= 12);
         Assert.All(returns, r => Assert.Equal("hiding gained too little", r.Why));
         Assert.Empty(hidden);
+    }
+
+    /// <summary>
+    /// A crowd of 60 where a drawn player costs 0.6 ms, until something else keeps the frame rate at 43 fps, 2 under the
+    /// target: from 17 hidden on, hiding more shows nothing.
+    /// </summary>
+    private static float UpTo43(int hidden) => (float)Math.Min(43, 1000 / (1000.0 / 30 - 0.6 * hidden));
+
+    /// <summary>Runs until it gives up; returns the note that says so.</summary>
+    private static string RunUntilGivenUp(Sim sim, Func<int, float> fps, ulong usage = 4 * Gb)
+    {
+        for (var i = 0; i < 2000; i++)
+        {
+            var notes = sim.Second(fps(sim.Hidden.Count), usage).Notes;
+            if (notes.SingleOrDefault(n => n.Contains("isn't enough")) is { } note)
+                return note.Replace(',', '.');
+        }
+        throw new InvalidOperationException("Never gave up.");
+    }
+
+    /// <summary>
+    /// At a party on 2026-12-27 the last 4 hides brought nothing at 29 fps, one under the target, so all 70 came back, and
+    /// the frame rate fell to 18 for 36 minutes. Those before them stay hidden now.
+    /// </summary>
+    [Theory]
+    [InlineData(Priority.People)]
+    [InlineData(Priority.Balanced)]
+    [InlineData(Priority.FrameRate)]
+    public void When_only_the_last_hides_bring_nothing_the_others_stay_hidden(Priority priority)
+    {
+        // People walk by for six minutes first, so what one costs is clear. Nobody can be hidden yet.
+        var sim = new Sim(60) { Priority = priority, Shape = p => p with { Keep = Keep.Friend } };
+        for (var i = 0; i < 360; i++)
+        {
+            var drawn = 40 + i % 21;
+            sim.Shape = p => p with { Keep = Keep.Friend, Drawn = p.Id <= drawn };
+            sim.Second((float)(1000 / (1000.0 / 30 - 0.6 * (60 - drawn))));
+        }
+        Assert.Equal(0.6, sim.Governor.Cost.PerPlayerMs!.Value, 1);
+        Assert.Empty(sim.Hidden);
+        sim.Shape = p => p;
+        var note = RunUntilGivenUp(sim, UpTo43);
+        var before = sim.Hidden.Count;
+        Assert.Matches(@"for 9 minutes and (they|those that didn't help on their own) come back.*\. The other \d+ stay hidden: without them it would be about 3\d fps\.$", note);
+        var statuses = new List<string>();
+        for (var i = 0; i < 480; i++)
+            statuses.Add(sim.Second(UpTo43).Status);
+        // Only the last few came back, one at a time, and the frame rate held.
+        Assert.InRange(sim.Hidden.Count, 14, before - 4);
+        Assert.InRange(UpTo43(sim.Hidden.Count), 40f, 43f);
+        Assert.StartsWith("Hiding more didn't lift the frame rate, so nobody else is hidden for now.", statuses[^1]);
+    }
+
+    /// <summary>Where players clearly cost frame rate, the pause doesn't double: hiding will help again.</summary>
+    [Fact]
+    public void With_a_clear_cost_every_pause_is_the_first_one()
+    {
+        var clear = Stayed(600);
+        var (notes, _, _) = Crowd(clear, 600, 3000);
+        var pauses = notes.Where(n => n.Contains("isn't enough")).ToList();
+        Assert.True(pauses.Count >= 3);
+        Assert.All(pauses, n => Assert.Contains("doesn't count for 9 minutes", n));
+
+        // The frame rate never moves, so nothing says what a player costs.
+        var (others, _, _) = Crowd(new Governor(), 0, 4500);
+        Assert.Equal(["9", "18", "36"], others.Where(n => n.Contains("isn't enough")).Take(3).Select(n => n.Split("count for ")[1].Split(' ')[0]));
+    }
+
+    /// <summary>Gives up at 20 fps on 16 hides that only seemed to help now and then, before a player's cost is clear.</summary>
+    private static Sim GivenUpAt20(Priority priority = Priority.Balanced)
+    {
+        var sim = new Sim(60) { Priority = priority };
+        for (var i = 0; i < 200 && sim.Governor.FrameRateIgnoredUntil == default; i++)
+            sim.Second(Swing(i));
+        Assert.Null(sim.Governor.Cost.PerPlayerMs);
+        return sim;
+    }
+
+    private static int Back(Sim sim) => sim.Log.Count(l => !l.Step.Hide);
+
+    /// <summary>Runs at 20 fps until this many came back.</summary>
+    private static void UntilBack(Sim sim, int back, float fps = 20f)
+    {
+        for (var i = 0; i < 200 && Back(sim) < back; i++)
+            sim.Second(fps);
+        Assert.Equal(back, Back(sim));
+    }
+
+    /// <summary>The note that stops the returns within this time at this frame rate, or null.</summary>
+    private static string? StopNote(Sim sim, float fps, int seconds = 30, ulong usage = 4 * Gb)
+    {
+        for (var i = 0; i < seconds; i++)
+        {
+            if (sim.Second(fps, usage).Notes.SingleOrDefault(n => n.Contains("came back:")) is { } note)
+                return note.Replace(',', '.');
+        }
+        return null;
+    }
+
+    [Theory]
+    [InlineData(3.5f, true)]
+    [InlineData(3.3f, false)] // the frame rate wobbles that much on its own
+    public void A_fall_while_people_come_back_keeps_the_rest_hidden(float loss, bool stops)
+    {
+        var sim = GivenUpAt20();
+        UntilBack(sim, 5);
+        var note = StopNote(sim, 20f - loss);
+        Assert.Equal(stops, sim.Governor.FrameRateIgnoredUntil <= sim.Now);
+        if (!stops)
+        {
+            Assert.Null(note);
+            Assert.NotEmpty(sim.Governor.DidNotHelp);
+            return;
+        }
+        // One more came back until ten seconds without anyone loading in had shown it.
+        Assert.Equal("6 came back: 20.0 to 16.5 fps. So hiding seems to help: the other 10 stay hidden, and the frame rate counts again.".Replace(',', '.'), note);
+        Assert.Equal(6, Back(sim));
+        // Nobody else comes back, and hiding goes on once the last one has loaded in. That isn't back and forth.
+        Assert.Empty(sim.Governor.DidNotHelp);
+        var log = sim.Log.Count;
+        for (var i = 0; i < 30; i++)
+            sim.Second(20f - loss);
+        Assert.NotEmpty(sim.Log.Skip(log));
+        Assert.All(sim.Log.Skip(log), l => Assert.True(l.Step.Hide));
+        Assert.Equal(Governor.FirstCalm, sim.Governor.CalmWait);
+    }
+
+    /// <summary>With only four back, it is something else, however far the frame rate falls.</summary>
+    [Fact]
+    public void A_fall_isnt_judged_before_five_are_back()
+    {
+        var sim = GivenUpAt20();
+        UntilBack(sim, 4);
+        while (Back(sim) < 5)
+            Assert.Empty(sim.Second(10f).Notes);
+        Assert.True(sim.Governor.FrameRateIgnoredUntil > sim.Now);
+        Assert.StartsWith("5 came back", StopNote(sim, 10f, 9));
+    }
+
+    /// <summary>Everyone who comes back loads in with a short dip: that says nothing about hiding.</summary>
+    [Fact]
+    public void Loading_dips_while_people_come_back_arent_a_fall()
+    {
+        var sim = GivenUpAt20();
+        var shown = DateTime.MinValue;
+        for (var i = 0; i < 300 && sim.Hidden.Count > 0; i++)
+        {
+            if (sim.Log.LastOrDefault(l => !l.Step.Hide) is { Step: not null } last)
+                shown = last.When;
+            Assert.Empty(sim.Second(sim.Now - shown < TimeSpan.FromSeconds(5) ? 8f : 20f).Notes);
+        }
+        Assert.Empty(sim.Hidden);
+        Assert.True(sim.Governor.FrameRateIgnoredUntil > sim.Now);
+    }
+
+    /// <summary>One bad second isn't a fall.</summary>
+    [Fact]
+    public void One_bad_second_while_people_come_back_changes_nothing()
+    {
+        var sim = GivenUpAt20();
+        UntilBack(sim, 6);
+        for (var i = 0; i < 7; i++)
+            sim.Second(20f);
+        Assert.Empty(sim.Second(8f).Notes);
+        Assert.Null(StopNote(sim, 20f));
+        Assert.True(sim.Governor.FrameRateIgnoredUntil > sim.Now);
+    }
+
+    /// <summary>
+    /// After the window was minimised, the 10-second frame rate is 0 until there are 10 seconds again. That is neither a
+    /// fall nor a frame rate to measure one from.
+    /// </summary>
+    [Fact]
+    public void A_steady_frame_rate_not_known_yet_is_no_fall()
+    {
+        var sim = GivenUpAt20();
+        UntilBack(sim, 6);
+        for (var i = 0; i < 5; i++)
+            sim.Second((float?)null);
+        sim.Steady = 0f;
+        Assert.Null(StopNote(sim, 20f, 8));
+        sim.Steady = null;
+        Assert.Null(StopNote(sim, 20f));
+        Assert.True(sim.Governor.FrameRateIgnoredUntil > sim.Now);
+    }
+
+    [Fact]
+    public void Given_up_on_right_after_the_window_was_minimised_a_fall_still_counts()
+    {
+        var sim = new Sim(60) { Steady = 0f };
+        for (var i = 0; i < 200 && sim.Governor.FrameRateIgnoredUntil == default; i++)
+            sim.Second(Swing(i));
+        for (var i = 0; i < 100 && Back(sim) < 5; i++)
+            sim.Second(20f);
+        sim.Steady = null;
+        Assert.Contains("came back", StopNote(sim, 14f));
+    }
+
+    /// <summary>The same while full graphics memory holds everyone: the last known frame rate stays the one to fall from.</summary>
+    [Fact]
+    public void Minimised_before_the_first_return_a_fall_still_counts()
+    {
+        const ulong full = (ulong)(7.2 * Gb);
+        var sim = new Sim(60);
+        for (var i = 0; i < 200 && sim.Governor.FrameRateIgnoredUntil == default; i++)
+            sim.Second(Swing(i), full);
+        sim.Steady = 20f;
+        sim.Second(20f, full);
+        sim.Steady = 0f;
+        sim.Second(20f, full);
+        Assert.Equal(0, Back(sim));
+        UntilBack(sim, 5);
+        Assert.Contains("came back: 20.0 to", StopNote(sim, 14f));
+    }
+
+    /// <summary>Graphics memory held everyone for minutes while the frame rate fell: nobody was back, so it wasn't them.</summary>
+    [Fact]
+    public void A_fall_before_the_first_return_isnt_theirs()
+    {
+        const ulong full = (ulong)(7.2 * Gb);
+        var sim = new Sim(60);
+        for (var i = 0; i < 200 && sim.Governor.FrameRateIgnoredUntil == default; i++)
+            sim.Second(Swing(i), full);
+        sim.Steady = 15f;
+        for (var i = 0; i < 60; i++)
+            sim.Second(15f, full);
+        Assert.Equal(0, Back(sim));
+        for (var i = 0; i < 250 && sim.Hidden.Count > 0; i++)
+            Assert.Empty(sim.Second(15f).Notes);
+        Assert.Empty(sim.Hidden);
+    }
+
+    [Fact]
+    public void A_fall_while_people_come_back_leaves_those_hidden_for_memory_to_come_back()
+    {
+        // Two hides that freed nothing: they come back whatever the frame rate says.
+        var sim = new Sim(60);
+        for (var i = 0; i < 16; i++)
+            sim.Second(60f, (ulong)(7.9 * Gb));
+        for (var i = 0; i < 6 && sim.Governor.MemoryIgnoredUntil == default; i++)
+            sim.Second(44f, (ulong)(7.9 * Gb));
+        Assert.True(sim.Governor.MemoryIgnoredUntil > sim.Now);
+        var forMemory = sim.Governor.DidNotHelp.ToHashSet();
+        Assert.Equal(2, forMemory.Count);
+        for (var i = 0; i < 300 && sim.Governor.FrameRateIgnoredUntil == default; i++)
+            sim.Second(Swing(i), (ulong)(7.9 * Gb));
+        // Memory gets room only now, and those furthest away come back last: these two are among them.
+        for (var i = 0; i < 400 && sim.Governor.FrameRateIgnoredUntil > sim.Now; i++)
+            sim.Second(20f - 0.8f * sim.Log.Count(l => !l.Step.Hide), 4 * Gb);
+        Assert.Equal(forMemory.Except(sim.Log.Where(l => !l.Step.Hide).Select(l => l.Step.Id)).Order(), sim.Governor.DidNotHelp.Order());
+        Assert.NotEmpty(sim.Governor.DidNotHelp);
+    }
+
+    [Fact]
+    public void Returns_from_before_a_break_dont_count_as_a_fall()
+    {
+        var sim = GivenUpAt20();
+        for (var i = 0; i < 60; i++)
+            sim.Second(20f);
+        sim.Governor.Pause();
+        Assert.Empty(sim.Second(10f).Notes);
+        Assert.True(sim.Governor.FrameRateIgnoredUntil > sim.Now);
     }
 
     [Fact]
@@ -1838,5 +2105,399 @@ public class GovernorTests
         Assert.NotNull(g.Cost.PerPlayerMs);
         g.Reset();
         Assert.Equal(0, g.Cost.Seconds);
+    }
+
+
+    /// <summary>
+    /// Gives up at 30 fps on hides that bring nothing, with this many hidden before them who did what they were for (the
+    /// target held for 30 seconds since); a drawn player costs 0.5 ms here. Returns the note.
+    /// </summary>
+    private static (Sim Sim, string Note) GivenUpWithOthers(Priority priority, int others)
+    {
+        var sim = new Sim(60) { Priority = priority, Best = 120f };
+        // People walk by first, so what one costs is clear: 60 drawn are 44.9 fps, 0.1 under the target.
+        for (var i = 0; i < 1200; i++)
+        {
+            var drawn = 40 + i % 21;
+            sim.Shape = p => p with { Keep = Keep.Friend, Drawn = p.Id <= drawn };
+            sim.Second((float)(1000 / (1000 / 44.9 - 0.5 * (60 - drawn))));
+        }
+        sim.Shape = p => p;
+        for (var i = 0; i < 1000 && sim.Hidden.Count < others; i++)
+        {
+            sim.Second(44.9f);
+            // Every two hides the target is reached and held, but without room to bring anyone back.
+            for (var held = 0; held < 40 && sim.Hidden.Count % 2 == 0; held++)
+                sim.Second(46f);
+        }
+        Assert.Equal(others, sim.Hidden.Count);
+        return (sim, RunUntilGivenUp(sim, _ => 30f));
+    }
+
+    /// <summary>What those hidden before must be worth together to stay (<see cref="Insistence.StayWorth"/>).</summary>
+    [Theory]
+    [InlineData(Priority.Balanced, 2, 0.5f, 1.6f, false)]
+    [InlineData(Priority.Balanced, 6, 1.8f, 3.3f, true)]
+    [InlineData(Priority.People, 6, 1.8f, 3.3f, false)]
+    [InlineData(Priority.People, 12, 3.5f, 5f, true)]
+    public void The_others_stay_only_if_they_are_worth_enough_together(Priority priority, int others, float from, float to, bool stay)
+    {
+        var (sim, note) = GivenUpWithOthers(priority, others);
+        Assert.InRange(30f - sim.Governor.Cost.AfterShowing(30f, others)!.Value, from, to);
+        if (stay)
+            Assert.Contains($"The other {others} stay hidden", note);
+        else
+            Assert.EndsWith("and everyone hidden for it comes back.", note);
+        for (var i = 0; i < 300; i++)
+            sim.Second(30f);
+        Assert.Equal(stay ? others : 0, sim.Hidden.Count);
+    }
+
+    /// <summary>With "Frame rate" the others stay anyway, but nothing is claimed about them when they are worth little.</summary>
+    [Fact]
+    public void Frame_rate_first_keeps_the_others_without_claiming_they_are_worth_it()
+    {
+        var (sim, note) = GivenUpWithOthers(Priority.FrameRate, 2);
+        Assert.DoesNotContain("stay hidden", note);
+        for (var i = 0; i < 300; i++)
+            sim.Second(30f);
+        Assert.Equal(2, sim.Hidden.Count);
+    }
+
+    /// <summary>The returns after the last giving up count, not those after the one before.</summary>
+    [Fact]
+    public void Every_giving_up_counts_its_own_returns()
+    {
+        var sim = GivenUpAt20();
+        while (sim.Governor.FrameRateIgnoredUntil > sim.Now)
+            sim.Second(20f);
+        Assert.Empty(sim.Hidden);
+        for (var i = 0; i < 200 && sim.Governor.FrameRateIgnoredUntil <= sim.Now; i++)
+            sim.Second(Swing(i));
+        Assert.True(sim.Governor.FrameRateIgnoredUntil > sim.Now);
+        // Too few are back from this one yet (one in the second it gave up): whatever pulls the frame rate down, it isn't them.
+        var earlier = Back(sim) - 1;
+        while (Back(sim) < earlier + 5)
+            Assert.Empty(sim.Second(12f).Notes);
+        Assert.True(sim.Governor.FrameRateIgnoredUntil > sim.Now);
+        Assert.NotEmpty(sim.Governor.DidNotHelp);
+    }
+
+    /// <summary>Everyone is back already: a later fall is no reason to start over before the pause ends.</summary>
+    [Fact]
+    public void A_fall_after_everyone_is_back_doesnt_end_the_pause()
+    {
+        var sim = GivenUpAt20();
+        for (var i = 0; i < 300 && sim.Hidden.Count > 0; i++)
+            sim.Second(20f);
+        Assert.Empty(sim.Hidden);
+        for (var i = 0; i < 60; i++)
+            Assert.Empty(sim.Second(12f).Notes);
+        Assert.True(sim.Governor.FrameRateIgnoredUntil > sim.Now);
+        Assert.Empty(sim.Hidden);
+    }
+
+    /// <summary>A fall is measured from the 10-second frame rate at giving up, not from the 3 seconds that were judged.</summary>
+    [Theory]
+    [InlineData(24f, 20.5f, true)] // it was just swinging down when it gave up: the steady one fell by 3.5
+    [InlineData(16f, 16f, false)] // just swinging up: nothing fell
+    public void A_fall_is_measured_from_the_steady_frame_rate_at_giving_up(float steady, float later, bool stops)
+    {
+        var g = new Governor();
+        var hidden = new HashSet<uint>();
+        var now = T0;
+        var back = 0;
+        var fps = 20f;
+        void Second(float steadyFps)
+        {
+            var players = Enumerable.Range(1, 60).Select(i => Player((uint)i, 20 + i * 5, hidden: hidden.Contains((uint)i))).ToArray();
+            var outcome = g.Step(new Snapshot(now, fps, 80f, 4 * Gb, 8 * Gb, players, SteadyFps: steadyFps), Medium);
+            foreach (var step in outcome.Steps)
+            {
+                if (step.Hide)
+                    hidden.Add(step.Id);
+                else if (hidden.Remove(step.Id))
+                    back++;
+            }
+            now += TimeSpan.FromSeconds(1);
+        }
+        for (var i = 0; i < 200 && g.FrameRateIgnoredUntil == default; i++)
+            Second(steady);
+        for (var i = 0; i < 100 && back < 5; i++)
+            Second(steady);
+        Assert.Equal(5, back);
+        fps = later;
+        for (var i = 0; i < 30 && g.FrameRateIgnoredUntil > now; i++)
+            Second(later);
+        Assert.Equal(stops, g.FrameRateIgnoredUntil <= now);
+    }
+
+    /// <summary>Those hidden for memory in vain come back too, but say nothing about hiding for the frame rate.</summary>
+    [Fact]
+    public void Only_returns_of_those_hidden_for_the_frame_rate_count_toward_a_fall()
+    {
+        // Memory picks the two nearest, since their textures are by far the largest; they come back first.
+        var sim = new Sim(60) { Shape = p => p.Id <= 2 ? p with { Bytes = 4L << 30 } : p };
+        for (var i = 0; i < 16; i++)
+            sim.Second(60f, (ulong)(7.9 * Gb));
+        for (var i = 0; i < 6 && sim.Governor.MemoryIgnoredUntil == default; i++)
+            sim.Second(44f, (ulong)(7.9 * Gb));
+        Assert.Equal([1u, 2u], sim.Governor.DidNotHelp.Order());
+        for (var i = 0; i < 300 && sim.Governor.FrameRateIgnoredUntil == default; i++)
+            sim.Second(Swing(i), (ulong)(7.9 * Gb));
+        UntilBack(sim, 5);
+        Assert.DoesNotContain(1u, sim.Hidden);
+        Assert.DoesNotContain(2u, sim.Hidden);
+        // Five are back, but only three of them had been hidden for the frame rate.
+        while (Back(sim) < 7)
+            Assert.Empty(sim.Second(12f).Notes);
+        Assert.True(sim.Governor.FrameRateIgnoredUntil > sim.Now);
+        Assert.StartsWith("5 came back", StopNote(sim, 12f, 9));
+    }
+
+    /// <summary>Once the pause is over, a fall says nothing about those who came back minutes ago.</summary>
+    [Fact]
+    public void Returns_are_no_longer_watched_once_the_frame_rate_counts_again()
+    {
+        var sim = GivenUpAt20();
+        for (var i = 0; i < 100 && sim.Hidden.Count > 10; i++)
+            sim.Second(20f);
+        // Six are back; then graphics memory is too full for the other ten until the pause is over.
+        while (sim.Governor.FrameRateIgnoredUntil > sim.Now)
+            sim.Second(20f, (ulong)(7.2 * Gb));
+        sim.Second(20f, (ulong)(7.2 * Gb));
+        Assert.Equal(10, sim.Governor.DidNotHelp.Count);
+        // At the target nobody new is hidden, and memory lets nobody back.
+        sim.Steady = 12f;
+        Assert.Null(StopNote(sim, 12f, 20, (ulong)(7.2 * Gb)));
+        Assert.Equal(10, sim.Governor.DidNotHelp.Count(sim.Hidden.Contains));
+    }
+
+    /// <summary>
+    /// Given up on before the cost was clear, with memory too full to bring anyone back; the next time the cost is clear.
+    /// Then those from the first time stay too, as the note says.
+    /// </summary>
+    [Fact]
+    public void Being_worth_it_together_overrules_an_earlier_verdict()
+    {
+        const ulong full = (ulong)(7.2 * Gb); // under the limit, but without room for returns
+        var sim = new Sim(60) { Best = 120f };
+        for (var i = 0; i < 200 && sim.Governor.FrameRateIgnoredUntil == default; i++)
+            sim.Second(Swing(i), full);
+        Assert.Null(sim.Governor.Cost.PerPlayerMs);
+        var first = sim.Governor.DidNotHelp.ToHashSet();
+        Assert.Equal(16, first.Count);
+        // During the pause some of the others come and go: now it's clear what one costs.
+        for (var i = 0; sim.Governor.FrameRateIgnoredUntil > sim.Now; i++)
+        {
+            var gone = i % 30;
+            sim.Shape = p => p.Id <= gone ? p with { Drawn = false } : p;
+            sim.Second((float)(1000 / (50 - 0.6 * gone)), full);
+        }
+        sim.Shape = p => p;
+        Assert.Equal(16, sim.Hidden.Count);
+        Assert.NotNull(sim.Governor.Cost.PerPlayerMs);
+        var note = RunUntilGivenUp(sim, _ => 20f, full);
+        Assert.Contains("The other 16 stay hidden", note);
+        Assert.Empty(first.Intersect(sim.Governor.DidNotHelp));
+        for (var i = 0; i < 300; i++)
+            sim.Second(20f);
+        Assert.Equal(first.Order(), sim.Hidden.Order());
+    }
+
+    /// <summary>That is about the frame rate only: those hidden for memory in vain still come back.</summary>
+    [Fact]
+    public void Being_worth_it_together_doesnt_keep_those_hidden_for_memory_in_vain()
+    {
+        const ulong high = (ulong)(7.9 * Gb);
+        var sim = new Sim(60) { Best = 120f };
+        for (var i = 0; i < 400; i++)
+        {
+            var drawn = 40 + i % 21;
+            sim.Shape = p => p with { Keep = Keep.Friend, Drawn = p.Id <= drawn };
+            sim.Second((float)(1000 / (1000.0 / 30 - 0.6 * (60 - drawn))));
+        }
+        sim.Shape = p => p;
+        for (var i = 0; i < 40 && sim.Governor.MemoryIgnoredUntil == default; i++)
+            sim.Second(46f, high);
+        var forMemory = sim.Governor.DidNotHelp.ToHashSet();
+        Assert.Equal(2, forMemory.Count);
+        var note = RunUntilGivenUp(sim, UpTo43, high);
+        Assert.Contains("stay hidden: without them", note);
+        for (var i = 0; i < 300; i++)
+            sim.Second(UpTo43);
+        Assert.Empty(forMemory.Intersect(sim.Hidden));
+        Assert.NotEmpty(sim.Hidden);
+    }
+
+    /// <summary>Not worth it, so nothing is overruled: those the first try showed to be useless still come back.</summary>
+    [Fact]
+    public void Without_a_clear_cost_an_earlier_verdict_stands()
+    {
+        const ulong full = (ulong)(7.2 * Gb);
+        var sim = new Sim(60) { Priority = Priority.FrameRate };
+        RunUntilGivenUp(sim, _ => 20f, full);
+        var first = sim.Governor.DidNotHelp.ToHashSet();
+        Assert.Equal(8, first.Count);
+        while (sim.Governor.FrameRateIgnoredUntil > sim.Now)
+            sim.Second(20f, full);
+        RunUntilGivenUp(sim, _ => 20f, full);
+        Assert.Null(sim.Governor.Cost.PerPlayerMs);
+        Assert.Equal(16, sim.Governor.DidNotHelp.Count);
+        for (var i = 0; i < 300; i++)
+            sim.Second(20f);
+        Assert.Empty(sim.Hidden);
+    }
+
+    /// <summary>The returns are watched with every priority, and also when the others stay because they are worth it.</summary>
+    [Theory]
+    [InlineData(Priority.People)]
+    [InlineData(Priority.Balanced)]
+    [InlineData(Priority.FrameRate)]
+    public void A_fall_while_people_come_back_counts_with_every_priority(Priority priority)
+    {
+        var sim = GivenUpAt20(priority);
+        UntilBack(sim, 5);
+        var note = StopNote(sim, 14f)!;
+        Assert.Matches("^[56] came back", note);
+        Assert.Matches(@"the other \d+ stay hidden", note);
+        Assert.Empty(sim.Governor.DidNotHelp);
+        Assert.True(sim.Governor.FrameRateIgnoredUntil <= sim.Now);
+    }
+
+    [Fact]
+    public void A_fall_counts_too_when_the_others_were_worth_it()
+    {
+        var (sim, note) = GivenUpWithOthers(Priority.Balanced, 6);
+        Assert.Contains("The other 6 stay hidden", note);
+        UntilBack(sim, 5, 30f);
+        var waiting = sim.Governor.DidNotHelp.Count;
+        var fall = StopNote(sim, 20f)!;
+        Assert.Matches("^[56] came back", fall);
+        waiting -= Back(sim) - 5;
+        Assert.InRange(waiting, 1, 10);
+        Assert.Contains($"the other {waiting} stay hidden", fall);
+        // The next one may already be hidden in the same second.
+        Assert.InRange(sim.Hidden.Count, 6 + waiting, 7 + waiting);
+        Assert.Empty(sim.Governor.DidNotHelp);
+    }
+
+    /// <summary>With only those hidden for memory in vain left, nobody is kept hidden: they come back anyway.</summary>
+    [Fact]
+    public void A_fall_with_only_those_hidden_for_memory_left_doesnt_end_the_pause()
+    {
+        var sim = new Sim(60);
+        for (var i = 0; i < 16; i++)
+            sim.Second(60f, (ulong)(7.9 * Gb));
+        for (var i = 0; i < 6 && sim.Governor.MemoryIgnoredUntil == default; i++)
+            sim.Second(44f, (ulong)(7.9 * Gb));
+        var forMemory = sim.Governor.DidNotHelp.ToHashSet();
+        Assert.Equal(2, forMemory.Count);
+        for (var i = 0; i < 300 && sim.Governor.FrameRateIgnoredUntil == default; i++)
+            sim.Second(Swing(i), (ulong)(7.9 * Gb));
+        // The furthest come back last, and these two are the furthest still hidden.
+        for (var i = 0; i < 400 && sim.Hidden.Except(forMemory).Any(); i++)
+            sim.Second(20f);
+        Assert.NotEmpty(sim.Hidden);
+        Assert.Subset(forMemory, sim.Hidden);
+        Assert.Null(StopNote(sim, 5f, 9));
+        Assert.NotEmpty(sim.Hidden);
+        Assert.True(sim.Governor.FrameRateIgnoredUntil > sim.Now);
+    }
+
+    /// <summary>A pause with a clear cost doesn't make the next one without it longer.</summary>
+    [Fact]
+    public void Pauses_with_a_clear_cost_dont_count_toward_the_doubling()
+    {
+        var g = Stayed(600);
+        var (first, _, _) = Crowd(g, 600, 200);
+        Assert.Contains("doesn't count for 9 minutes", Assert.Single(first, n => n.Contains("isn't enough")));
+        // Then the frame rate goes its own way for an hour, whoever is there.
+        var now = 800;
+        for (; now < 4400; now++)
+        {
+            var drawn = 10 + now % 21;
+            var players = Enumerable.Range(1, drawn).Select(id => Player((uint)id, 50, keep: Keep.Friend)).ToArray();
+            g.Step(new Snapshot(T0.AddSeconds(now), 15f + now * 7919 % 97, 120f, 4 * Gb, 8 * Gb, players), Medium);
+        }
+        Assert.Null(g.Cost.PerPlayerMs);
+        var (second, _, _) = Crowd(g, now, 60);
+        Assert.Contains("doesn't count for 9 minutes", Assert.Single(second, n => n.Contains("isn't enough")));
+    }
+
+    /// <summary>
+    /// The cost is learned over hours and hardly notices when it ends. So the others stay for it only three times in a
+    /// row; then everyone comes back once, which shows whether hiding still helps.
+    /// </summary>
+    [Fact]
+    public void The_others_stay_for_the_cost_only_three_times_in_a_row()
+    {
+        var (sim, first) = GivenUpWithOthers(Priority.Balanced, 6);
+        var notes = new List<string> { first };
+        for (var i = 0; i < 3; i++)
+            notes.Add(RunUntilGivenUp(sim, _ => 30f));
+        Assert.All(notes.Take(3), n => Assert.Contains("stay hidden", n));
+        Assert.EndsWith("for 9 minutes and everyone hidden for it comes back.", notes[3]);
+        for (var i = 0; i < 480 && sim.Hidden.Count > 0; i++)
+            sim.Second(30f);
+        Assert.Empty(sim.Hidden);
+    }
+
+    /// <summary>Hides that helped together show that hiding still works, so the three start over.</summary>
+    [Fact]
+    public void Hides_that_help_together_let_the_others_stay_for_the_cost_again()
+    {
+        var (sim, _) = GivenUpWithOthers(Priority.Balanced, 6);
+        for (var i = 0; i < 2; i++)
+            Assert.Contains("stay hidden", RunUntilGivenUp(sim, _ => 30f));
+        while (sim.Governor.FrameRateIgnoredUntil > sim.Now)
+            sim.Second(30f);
+        var start = sim.Hidden.Count;
+        var helped = false;
+        for (var i = 0; i < 100 && !helped; i++)
+            helped = sim.Second(h => 30f + 0.6f * (h - start)).Notes.Any(n => n.Contains("That helps"));
+        Assert.True(helped);
+        var fps = 30f + 0.6f * (sim.Hidden.Count - start);
+        Assert.Contains("stay hidden", RunUntilGivenUp(sim, _ => fps));
+    }
+
+    /// <summary>It was given up on because hiding even more brought nothing. After a group pose nobody is hidden.</summary>
+    [Fact]
+    public void After_a_break_the_frame_rate_counts_again_where_players_clearly_cost()
+    {
+        var (sim, _) = GivenUpWithOthers(Priority.Balanced, 6);
+        Assert.True(sim.Governor.FrameRateIgnoredUntil > sim.Now);
+        sim.Governor.Pause();
+        Assert.True(sim.Governor.FrameRateIgnoredUntil <= sim.Now);
+    }
+
+    /// <summary>Clear, but too little to matter: trying again every 9 minutes would only make people come and go.</summary>
+    [Fact]
+    public void With_a_small_cost_the_pauses_still_double()
+    {
+        var sim = new Sim(60) { Best = 120f };
+        for (var i = 0; i < 1200; i++)
+        {
+            var drawn = 40 + i % 21;
+            sim.Shape = p => p with { Keep = Keep.Friend, Drawn = p.Id <= drawn };
+            sim.Second((float)(1000 / (1000.0 / 30 - 0.15 * (60 - drawn))));
+        }
+        sim.Shape = p => p;
+        Assert.Equal(0.15, sim.Governor.Cost.PerPlayerMs!.Value, 2);
+        Assert.Contains("for 9 minutes", RunUntilGivenUp(sim, _ => 30f));
+        Assert.Contains("for 18 minutes", RunUntilGivenUp(sim, _ => 30f));
+        Assert.InRange(sim.Governor.Cost.PerPlayerMs!.Value, 0.05, 0.24);
+    }
+
+    /// <summary>A night at a limit of 5 fps says nothing about what a player costs.</summary>
+    [Fact]
+    public void A_frame_rate_limited_to_a_crawl_isnt_what_players_cost()
+    {
+        var sim = new Sim(20);
+        for (var i = 0; i < 400; i++)
+            sim.Second(5f);
+        Assert.Equal(0, sim.Governor.Cost.Seconds);
+        sim.Second(20f);
+        Assert.Equal(1, sim.Governor.Cost.Seconds);
     }
 }

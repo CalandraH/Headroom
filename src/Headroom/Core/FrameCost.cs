@@ -100,6 +100,18 @@ internal sealed class FrameCost
         return (float)(1000.0 / (frame - saved));
     }
 
+    /// <summary>
+    /// The frame rate with this many more players drawn, by the line; null while it isn't clear.
+    /// </summary>
+    public float? AfterShowing(float fps, int players)
+    {
+        if (PerPlayerMs is not { } ms || !(fps > 0f))
+            return null;
+        // Never claim more than twice the frame, for the same reason.
+        var frame = 1000.0 / fps;
+        return (float)(1000.0 / (frame + Math.Min(ms * players, frame)));
+    }
+
     private int Percentile(double p)
     {
         var rank = (long)Math.Floor(p * (n - 1));

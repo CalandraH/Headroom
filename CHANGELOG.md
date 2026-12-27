@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0 - No more giving up on everyone at once
+
+- When only the last few people hidden bring nothing, the others stay hidden now. Until now everyone came back (except with Frame rate first), and in a full venue the frame rate could fall a lot, just because it was a little under the target and the last four hides didn't help.
+  - For that it has to be clear what a player costs in this place (after 5 minutes or more, see "Details"), and the others must be worth at least 1.7 fps together (3.4 with People first).
+  - "Recent" says how many stay hidden and about how many fps it would be without that.
+  - After three times in a row, everyone comes back once, to see whether hiding still helps.
+- If the frame rate clearly falls while people come back (by 3.4 fps, with at least 5 of them back), Headroom stops there: the rest stay hidden, and hiding goes on when needed.
+- Where players clearly cost frame rate, the pause after giving up is always 9 minutes instead of up to 63, and it ends early after a group pose or "Show everyone".
+- A frame rate limit below 8 fps (while you're away) no longer distorts what a player costs.
+- In a simulation on 26 busy stays from logs, Balanced stays about 0.8 fps short of what hiding could reach (0.6.0: 1.9), and the fullest places gain 3 to 6 fps. Not measured in game yet.
+- The price: more people are hidden, and in full places more of them come and go. Where hiding does nothing at all, about 6 are hidden for nothing instead of 4; where it stops helping halfway through the evening, about 10 instead of 5.
+
 ## 0.6.0 - Priority: people or frame rate
 
 - New setting "Priority", right below "Strength": what matters more to you when hiding people barely helps. A place with its own settings has its own priority too.
